@@ -77,8 +77,8 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 
 ## M4 — Config adapter
 
-- [ ] **T27 — `LineageConfig` model + YAML loading.** `version`, `environment`, `projects[name, manifest]`, `matching`, `overrides`. *Tests*: SPEC.md example, default values.
-- [ ] **T28 — Config validation.** Unsupported version, duplicate project, missing field, unknown key, override `status` ≠ `confirmed` → explicit `ConfigError`. *Tests*: one case per error.
+- [x] **T27 — `LineageConfig` model + YAML loading.** `version`, `environment`, `projects[name, manifest]`, `matching`, `overrides`. *Tests*: SPEC.md example, default values.
+- [x] **T28 — Config validation.** Unsupported version, duplicate project, missing field, unknown key, override `status` ≠ `confirmed` → explicit `ConfigError`. *Tests*: one case per error.
 
 ## M5 — Application
 
