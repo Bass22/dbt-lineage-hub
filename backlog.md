@@ -1,4 +1,4 @@
-# Backlog — dbt-lineage-hub
+﻿# Backlog — dbt-lineage-hub
 
 Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indirectly, who consumes our products. One task = one short PR. Status: `[ ]` to do, `[~]` in progress, `[x]` done.
 
@@ -69,11 +69,11 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 
 ## M3 — dbt adapter (parsing)
 
-- [ ] **T22 — Envelope validation.** Invalid JSON, `metadata`/`nodes`/`sources` missing or wrongly typed → `ManifestError` with an explicit message. Unknown top-level keys accepted. *Tests*: one case per error.
-- [ ] **T23 — Node parsing.** `model`/`seed`/`snapshot` → `Node`; `test`, `operation` and others ignored. *Tests*: one node of each type.
-- [ ] **T24 — Relation resolution.** `relation_name` first, otherwise `database + schema + alias|identifier|name`; null relation accepted. *Tests*: `config.schema = null`, `alias ≠ name`, ephemeral, missing fields.
-- [ ] **T25 — Source parsing.** → `Node` of type `source` with its `RelationKey`. *Tests*: `identifier ≠ name`, missing `relation_name`.
-- [ ] **T26 — Declared edges.** `depends_on.nodes` → upstream → downstream edges. *Tests*: missing `depends_on`, `nodes: null`, dependency on an ignored node (test) or an unknown node → dropped with a warning.
+- [x] **T22 — Envelope validation.** Invalid JSON, `metadata`/`nodes`/`sources` missing or wrongly typed → `ManifestError` with an explicit message. Unknown top-level keys accepted. *Tests*: one case per error.
+- [x] **T23 — Node parsing.** `model`/`seed`/`snapshot` → `Node`; `test`, `operation` and others ignored. *Tests*: one node of each type.
+- [x] **T24 — Relation resolution.** `relation_name` first, otherwise `database + schema + alias|identifier|name`; null relation accepted. *Tests*: `config.schema = null`, `alias ≠ name`, ephemeral, missing fields.
+- [x] **T25 — Source parsing.** → `Node` of type `source` with its `RelationKey`. *Tests*: `identifier ≠ name`, missing `relation_name`.
+- [x] **T26 — Declared edges.** `depends_on.nodes` → upstream → downstream edges. *Tests*: missing `depends_on`, `nodes: null`, dependency on an ignored node (test) or an unknown node → dropped with a warning.
 
 ## M4 — Config adapter
 
