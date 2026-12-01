@@ -45,13 +45,13 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 
 ## M1 — Domain: model
 
-- [ ] **T04 — `ProjectId` and `NodeId`.** Immutable, non-empty, sortable value objects. *Tests*: equality, empty value rejected, ordering.
-- [ ] **T05 — `RelationKey`.** `database`, `schema`, `identifier`. *Tests*: equality, partial key `database + identifier` used for candidates.
-- [ ] **T06 — `RelationKey.parse(relation_name)`.** Strips backticks, double quotes and brackets. *Tests*: the 3 quoting styles, segment count ≠ 3 → explicit error.
-- [ ] **T07 — `Node`.** `id`, `resource_type` (`model`/`seed`/`snapshot`/`source`), `name`, `relation: RelationKey | None`, `materialized`. Property `is_physical_producer` (false for `source` and `ephemeral`). *Tests*: each type, ephemeral.
-- [ ] **T08 — `Edge`.** `upstream`, `downstream`, `kind` (`declared`/`match`), and for `match`: `method` (`exact`/`configured`/`candidate`), `status` (`confirmed`/`pending`), `reason`. *Tests*: a `declared` edge rejects `method`; a `match` edge requires it.
-- [ ] **T09 — `ProjectLineage`.** Aggregate of one project: nodes + declared edges. *Tests*: duplicate `unique_id` rejected, edge to an unknown node rejected.
-- [ ] **T10 — `LineageGraph`.** Multi-project nodes and edges, **deterministic order** (sorted by id). *Tests*: same content inserted in two orders → identical output; duplicate edges removed.
+- [x] **T04 — `ProjectId` and `NodeId`.** Immutable, non-empty, sortable value objects. *Tests*: equality, empty value rejected, ordering.
+- [x] **T05 — `RelationKey`.** `database`, `schema`, `identifier`. *Tests*: equality, partial key `database + identifier` used for candidates.
+- [x] **T06 — `RelationKey.parse(relation_name)`.** Strips backticks, double quotes and brackets. *Tests*: the 3 quoting styles, segment count ≠ 3 → explicit error.
+- [x] **T07 — `Node`.** `id`, `resource_type` (`model`/`seed`/`snapshot`/`source`), `name`, `relation: RelationKey | None`, `materialized`. Property `is_physical_producer` (false for `source` and `ephemeral`). *Tests*: each type, ephemeral.
+- [x] **T08 — `Edge`.** `upstream`, `downstream`, `kind` (`declared`/`match`), and for `match`: `method` (`exact`/`configured`/`candidate`), `status` (`confirmed`/`pending`), `reason`. *Tests*: a `declared` edge rejects `method`; a `match` edge requires it.
+- [x] **T09 — `ProjectLineage`.** Aggregate of one project: nodes + declared edges. *Tests*: duplicate `unique_id` rejected, edge to an unknown node rejected.
+- [x] **T10 — `LineageGraph`.** Multi-project nodes and edges, **deterministic order** (sorted by id). *Tests*: same content inserted in two orders → identical output; duplicate edges removed.
 
 ## M2 — Domain: matching
 
