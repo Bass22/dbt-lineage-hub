@@ -55,17 +55,17 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 
 ## M2 — Domain: matching
 
-- [ ] **T11 — `ProducerIndex`.** Indexes physical producers by `RelationKey` and by partial key. *Tests*: ephemeral models and sources excluded; several producers on one relation all kept.
-- [ ] **T12 — Exact match.** A source is linked when **exactly one** producer from **another** project has the same `RelationKey` → `exact`/`confirmed` edge. *Tests*: nominal case; different schema → no link.
-- [ ] **T13 — Same-project guard.** Producer in the source's own project → no edge, `same_project` issue. *Tests*: source read by an incremental model of the same project.
-- [ ] **T14 — Ambiguity.** ≥ 2 producers for one relation → no edge, `ambiguous` issue listing the producers. *Tests*: collision between two projects.
-- [ ] **T15 — Candidate detection.** No exact match and **exactly one** producer from another project on `database + identifier` → `candidate` issue. *Tests*: same database and table, different schemas (SPEC §5); 2 candidates → `ambiguous`; same table in another database → nothing.
-- [ ] **T16 — Optional candidate edge.** Flag `true` → `candidate`/`pending` edge; `false` → issue only. *Tests*: both values.
-- [ ] **T17 — Overrides.** A valid override creates a `configured`/`confirmed` edge with its `reason` and takes precedence over exact and candidate matches. *Tests*: override on a "different schemas" case; override to a producer of the same project rejected.
-- [ ] **T18 — Invalid overrides.** Unknown `unique_id` or project → `invalid_override` issue, no edge, no crash. *Tests*: unknown source, unknown producer, missing project.
-- [ ] **T19 — External sources.** No producer and no candidate → `external` issue, source node kept. *Tests*: two sources sharing a `source_name` but pointing to different tables stay two distinct nodes.
-- [ ] **T20 — Project-level view.** From match edges: for each project, its producer projects (upstream) and its consumer projects (downstream), direct and indirect. *Tests*: chain A → B → C: C is an indirect consumer of A; `pending` candidates reported separately.
-- [ ] **T21 — `build_global_lineage`.** Assembles declared edges + match edges + issues into a `LineageGraph` and a `MatchReport`. *Tests*: `producer → source → consumer` chain present; `model → model` kept; same result whatever the project order.
+- [x] **T11 — `ProducerIndex`.** Indexes physical producers by `RelationKey` and by partial key. *Tests*: ephemeral models and sources excluded; several producers on one relation all kept.
+- [x] **T12 — Exact match.** A source is linked when **exactly one** producer from **another** project has the same `RelationKey` → `exact`/`confirmed` edge. *Tests*: nominal case; different schema → no link.
+- [x] **T13 — Same-project guard.** Producer in the source's own project → no edge, `same_project` issue. *Tests*: source read by an incremental model of the same project.
+- [x] **T14 — Ambiguity.** ≥ 2 producers for one relation → no edge, `ambiguous` issue listing the producers. *Tests*: collision between two projects.
+- [x] **T15 — Candidate detection.** No exact match and **exactly one** producer from another project on `database + identifier` → `candidate` issue. *Tests*: same database and table, different schemas (SPEC §5); 2 candidates → `ambiguous`; same table in another database → nothing.
+- [x] **T16 — Optional candidate edge.** Flag `true` → `candidate`/`pending` edge; `false` → issue only. *Tests*: both values.
+- [x] **T17 — Overrides.** A valid override creates a `configured`/`confirmed` edge with its `reason` and takes precedence over exact and candidate matches. *Tests*: override on a "different schemas" case; override to a producer of the same project rejected.
+- [x] **T18 — Invalid overrides.** Unknown `unique_id` or project → `invalid_override` issue, no edge, no crash. *Tests*: unknown source, unknown producer, missing project.
+- [x] **T19 — External sources.** No producer and no candidate → `external` issue, source node kept. *Tests*: two sources sharing a `source_name` but pointing to different tables stay two distinct nodes.
+- [x] **T20 — Project-level view.** From match edges: for each project, its producer projects (upstream) and its consumer projects (downstream), direct and indirect. *Tests*: chain A → B → C: C is an indirect consumer of A; `pending` candidates reported separately.
+- [x] **T21 — `build_global_lineage`.** Assembles declared edges + match edges + issues into a `LineageGraph` and a `MatchReport`. *Tests*: `producer → source → consumer` chain present; `model → model` kept; same result whatever the project order.
 
 ## M3 — dbt adapter (parsing)
 
