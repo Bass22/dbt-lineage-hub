@@ -1,0 +1,125 @@
+# Backlog — dbt-lineage-hub
+
+Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indirectly, who consumes our products. One task = one short PR. Status: `[ ]` to do, `[~]` in progress, `[x]` done.
+
+## Working rules
+
+- **TDD**: red test → minimal code → refactor. No production line without a test that requires it.
+- **Pragmatic Clean Architecture**: `domain` (pure Python, no I/O, no dependency) ← `application` (use cases + ports) ← `adapters` / `entrypoints`. A port exists only where inversion is really needed (I/O).
+- Code, file names, commits: **English**.
+- Unit tests run on objects built in memory; anonymized manifests are reserved for adapter and acceptance tests.
+- No client data in the repository: `private/` is ignored by Git.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Stack | Python 3.12, uv, pytest, ruff, mypy (strict) |
+| V1 | **Local** run through a CLI, reads and writes on disk |
+| V2 | Deployment target to be defined, **cloud-agnostic** (no cloud SDK in the core) |
+| Node identity | `(project, dbt unique_id)` — `project` comes from the config, not from the dbt package |
+| Relation key | `relation_name` without quoting, otherwise `database + schema + (alias \| identifier \| name)` |
+| Unique `database + table` candidate | `allow_unique_database_table_candidate: false` (default) → listed in the report, no edge. `true` → edge with `method=candidate`, `status=pending` |
+| Override | Edge with `method=configured`, `status=confirmed`; takes precedence over everything else |
+| Same project | A source is never linked to a producer of its own project (no cycles) |
+| `exact_relation`, `cross_project_only` flags | Removed: always true in V1 |
+| Layout | `src/dbt_lineage_hub/{domain,application,adapters,entrypoints}`, flat modules until a sub-folder is justified |
+
+## Findings from the real manifests (to cover with tests)
+
+- Manifest schema `v12`, dbt 1.8.0 and 1.11.2; top-level key `functions` exists in only one of them.
+- `depends_on.nodes` is `null` on seeds.
+- Ephemeral models have no `relation_name`.
+- Many models have `config.schema = null` but a rendered `schema`.
+- `alias` ≠ `name` on some models; sources have no `alias` (use `identifier`).
+- Several sources of one project can point to the same relation.
+- Node types to ignore: `test`, `operation`.
+
+---
+
+## M0 — Foundations
+
+- [x] **T01 — Project init.** `git init`, `uv init` (package `dbt_lineage_hub`, `src/` layout), Python `.gitignore` + `private/`, pytest/ruff/mypy configured in `pyproject.toml`. *Done when*: `uv run pytest`, `ruff check` and `mypy` pass on a smoke test.
+- [~] **T02 — CI.** GitHub Actions workflow: lint, types, tests. *Done when*: pipeline is green.
+- [x] **T03 — Architecture guard.** Test that fails if `domain` imports `application`, `adapters` or a third-party library, or if `application` imports `adapters`. *Done when*: green, and red on a forbidden import.
+
+## M1 — Domain: model
+
+- [ ] **T04 — `ProjectId` and `NodeId`.** Immutable, non-empty, sortable value objects. *Tests*: equality, empty value rejected, ordering.
+- [ ] **T05 — `RelationKey`.** `database`, `schema`, `identifier`. *Tests*: equality, partial key `database + identifier` used for candidates.
+- [ ] **T06 — `RelationKey.parse(relation_name)`.** Strips backticks, double quotes and brackets. *Tests*: the 3 quoting styles, segment count ≠ 3 → explicit error.
+- [ ] **T07 — `Node`.** `id`, `resource_type` (`model`/`seed`/`snapshot`/`source`), `name`, `relation: RelationKey | None`, `materialized`. Property `is_physical_producer` (false for `source` and `ephemeral`). *Tests*: each type, ephemeral.
+- [ ] **T08 — `Edge`.** `upstream`, `downstream`, `kind` (`declared`/`match`), and for `match`: `method` (`exact`/`configured`/`candidate`), `status` (`confirmed`/`pending`), `reason`. *Tests*: a `declared` edge rejects `method`; a `match` edge requires it.
+- [ ] **T09 — `ProjectLineage`.** Aggregate of one project: nodes + declared edges. *Tests*: duplicate `unique_id` rejected, edge to an unknown node rejected.
+- [ ] **T10 — `LineageGraph`.** Multi-project nodes and edges, **deterministic order** (sorted by id). *Tests*: same content inserted in two orders → identical output; duplicate edges removed.
+
+## M2 — Domain: matching
+
+- [ ] **T11 — `ProducerIndex`.** Indexes physical producers by `RelationKey` and by partial key. *Tests*: ephemeral models and sources excluded; several producers on one relation all kept.
+- [ ] **T12 — Exact match.** A source is linked when **exactly one** producer from **another** project has the same `RelationKey` → `exact`/`confirmed` edge. *Tests*: nominal case; different schema → no link.
+- [ ] **T13 — Same-project guard.** Producer in the source's own project → no edge, `same_project` issue. *Tests*: source read by an incremental model of the same project.
+- [ ] **T14 — Ambiguity.** ≥ 2 producers for one relation → no edge, `ambiguous` issue listing the producers. *Tests*: collision between two projects.
+- [ ] **T15 — Candidate detection.** No exact match and **exactly one** producer from another project on `database + identifier` → `candidate` issue. *Tests*: same database and table, different schemas (SPEC §5); 2 candidates → `ambiguous`; same table in another database → nothing.
+- [ ] **T16 — Optional candidate edge.** Flag `true` → `candidate`/`pending` edge; `false` → issue only. *Tests*: both values.
+- [ ] **T17 — Overrides.** A valid override creates a `configured`/`confirmed` edge with its `reason` and takes precedence over exact and candidate matches. *Tests*: override on a "different schemas" case; override to a producer of the same project rejected.
+- [ ] **T18 — Invalid overrides.** Unknown `unique_id` or project → `invalid_override` issue, no edge, no crash. *Tests*: unknown source, unknown producer, missing project.
+- [ ] **T19 — External sources.** No producer and no candidate → `external` issue, source node kept. *Tests*: two sources sharing a `source_name` but pointing to different tables stay two distinct nodes.
+- [ ] **T20 — Project-level view.** From match edges: for each project, its producer projects (upstream) and its consumer projects (downstream), direct and indirect. *Tests*: chain A → B → C: C is an indirect consumer of A; `pending` candidates reported separately.
+- [ ] **T21 — `build_global_lineage`.** Assembles declared edges + match edges + issues into a `LineageGraph` and a `MatchReport`. *Tests*: `producer → source → consumer` chain present; `model → model` kept; same result whatever the project order.
+
+## M3 — dbt adapter (parsing)
+
+- [ ] **T22 — Envelope validation.** Invalid JSON, `metadata`/`nodes`/`sources` missing or wrongly typed → `ManifestError` with an explicit message. Unknown top-level keys accepted. *Tests*: one case per error.
+- [ ] **T23 — Node parsing.** `model`/`seed`/`snapshot` → `Node`; `test`, `operation` and others ignored. *Tests*: one node of each type.
+- [ ] **T24 — Relation resolution.** `relation_name` first, otherwise `database + schema + alias|identifier|name`; null relation accepted. *Tests*: `config.schema = null`, `alias ≠ name`, ephemeral, missing fields.
+- [ ] **T25 — Source parsing.** → `Node` of type `source` with its `RelationKey`. *Tests*: `identifier ≠ name`, missing `relation_name`.
+- [ ] **T26 — Declared edges.** `depends_on.nodes` → upstream → downstream edges. *Tests*: missing `depends_on`, `nodes: null`, dependency on an ignored node (test) or an unknown node → dropped with a warning.
+
+## M4 — Config adapter
+
+- [ ] **T27 — `LineageConfig` model + YAML loading.** `version`, `environment`, `projects[name, manifest]`, `matching`, `overrides`. *Tests*: SPEC.md example, default values.
+- [ ] **T28 — Config validation.** Unsupported version, duplicate project, missing field, unknown key, override `status` ≠ `confirmed` → explicit `ConfigError`. *Tests*: one case per error.
+
+## M5 — Application
+
+- [ ] **T29 — Ports.** `ManifestReader` (location → `ProjectLineage`) and `LineageWriter` (graph + report → output). `Protocol` only, with in-memory fakes for tests.
+- [ ] **T30 — `BuildLineage` use case.** Config → read manifests → `build_global_lineage`. *Tests with fakes*: 2 nominal projects.
+- [ ] **T31 — Tolerance to failing manifests.** Unreadable or missing manifest → `manifest_error` issue, other projects are still processed, orphan sources stay visible. *Tests*: 1 project out of 2 failing.
+- [ ] **T32 — `ExportLineage` use case.** Calls every configured `LineageWriter`. *Tests*: all writers called, a writer error is propagated.
+
+## M6 — Outputs
+
+- [ ] **T33 — Local manifest reader.** `ManifestReader` on the file system (composes T22–T26). *Tests*: missing file, valid file.
+- [ ] **T34 — `graph.json`.** Nodes, edges, match metadata, format version; sorted keys. *Tests*: snapshot + two runs produce identical bytes.
+- [ ] **T35 — `report.json`.** Parsing errors, unresolved sources, collisions, candidates, invalid overrides, counters, project-level view (T20). *Tests*: one issue of each type; producers and consumers of a project.
+- [ ] **T36 — `edges.csv`.** Columns: upstream project, producer, downstream source, consumer if any, method, status, reason. *Tests*: one row per consumer; source without consumer.
+- [ ] **T37 — `graph.graphml`.** Typed node and edge attributes. *Tests*: XML read back, attributes present.
+- [ ] **T38 — `report.html`.** Self-contained static page (no CDN): summary, tables of issues and match edges. *Tests*: sections present, HTML escaping.
+
+## M7 — CLI
+
+- [ ] **T39 — Command `dbt-lineage-hub build --config <path> --out <dir>`.** Wires the adapters. *Tests*: run on synthetic fixtures, files produced.
+- [ ] **T40 — Exit codes and logs.** `0` success, `1` at least one manifest failed, `2` invalid config; issue summary on stderr. *Tests*: one case per code.
+
+## M8 — Anonymized fixtures and acceptance
+
+- [ ] **T41 — Manifest slimming.** Tool `tools/anonymize_manifest.py`: keeps only the fields needed for lineage (drops macros, docs, SQL, descriptions, columns, paths). *Tests*: kept and dropped fields.
+- [ ] **T42 — Consistent pseudonymization.** Deterministic replacement of databases, schemas, project names, tables and `unique_id`, with **one mapping shared across manifests** (cross-project matches must survive). Mapping stored in `private/`. *Tests*: same input → same output; a relation shared by two manifests stays shared.
+- [ ] **T43 — Fixture generation + leak test.** Fixtures in `tests/fixtures/manifests/`. *Tests*: no term from the denylist (`private/denylist.txt`) anywhere in the repository; test skipped when `private/` is absent.
+- [ ] **T44 — End-to-end acceptance test.** CLI on the two anonymized fixtures, checks the criteria of SPEC.md §8: `model → model` dependencies kept, sources distinct, exact matches on the full relation, "different schemas" cases not linked without an override then linked with one, producer/consumer view per project, complete report, deterministic output.
+- [ ] **T45 — README.** Install, config example, command, description of the outputs.
+
+---
+
+## V2 — to be scoped later
+
+- [ ] **Define the deployment target** (constraint: cloud-agnostic, runnable anywhere like Airflow — container + CLI).
+- [ ] Read and write on object storage behind the existing ports (GCS, S3, Azure…), with no dependency in the core.
+- [ ] Versioning convention for manifests and outputs (`<run-or-commit>`).
+- [ ] Container image and triggering (manual, CI/CD, then event-driven).
+- [ ] Column-level lineage; dynamic visualization UI.
+
+## Open points
+
+1. **Relation case sensitivity**: strict comparison (proposed — BigQuery is case-sensitive on datasets and tables) or case-insensitive?
+2. Open source **license** to choose before the first publication.
