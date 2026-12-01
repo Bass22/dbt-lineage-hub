@@ -82,10 +82,10 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 
 ## M5 — Application
 
-- [ ] **T29 — Ports.** `ManifestReader` (location → `ProjectLineage`) and `LineageWriter` (graph + report → output). `Protocol` only, with in-memory fakes for tests.
-- [ ] **T30 — `BuildLineage` use case.** Config → read manifests → `build_global_lineage`. *Tests with fakes*: 2 nominal projects.
-- [ ] **T31 — Tolerance to failing manifests.** Unreadable or missing manifest → `manifest_error` issue, other projects are still processed, orphan sources stay visible. *Tests*: 1 project out of 2 failing.
-- [ ] **T32 — `ExportLineage` use case.** Calls every configured `LineageWriter`. *Tests*: all writers called, a writer error is propagated.
+- [x] **T29 — Ports.** `ManifestReader` (location → `ProjectLineage`) and `LineageWriter` (graph + report → output). `Protocol` only, with in-memory fakes for tests.
+- [x] **T30 — `BuildLineage` use case.** Config → read manifests → `build_global_lineage`. *Tests with fakes*: 2 nominal projects.
+- [x] **T31 — Tolerance to failing manifests.** Unreadable or missing manifest → `manifest_error` issue, other projects are still processed, orphan sources stay visible. *Tests*: 1 project out of 2 failing.
+- [x] **T32 — `ExportLineage` use case.** Calls every configured `LineageWriter`. *Tests*: all writers called, a writer error is propagated.
 
 ## M6 — Outputs
 

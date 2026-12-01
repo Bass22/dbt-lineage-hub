@@ -9,9 +9,18 @@ from .project_view import ProjectLinks, build_project_view
 
 
 @dataclass(frozen=True, slots=True)
+class ManifestIssue:
+    """A project whose manifest could not be used."""
+
+    project: ProjectId
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
 class MatchReport:
     issues: tuple[MatchIssue, ...]
     project_view: dict[ProjectId, ProjectLinks]
+    manifest_errors: tuple[ManifestIssue, ...] = ()
 
 
 def build_global_lineage(
