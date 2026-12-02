@@ -117,6 +117,12 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 - [x] **T48 — "Model lineage" view in `GraphViewHtmlWriter`.** Third view next to Table/Graph, same file and same project colors: model search, direction/depth controls, legend toggles, edge styling by kind/status, links from the Table/Graph views, URL hash. Existing views unchanged. *Tests*: existing `test_graph_view_html` still green, no external URL, data embedded and escaped, byte-identical across two runs.
 - [ ] **T49 — Acceptance.** No new writer (already wired in the CLI); E2E check on the anonymized fixtures: selecting a model shows its cross-project dependencies. *Tests*: file produced, expected nodes/colors present.
 
+## M10 — Graph view levels
+
+- [x] **T50 — Project / dataset / table levels in the Graph view.** Level selector (default project), drill-down on click, row-level filter at table level, `level=` in the URL hash. Table and Model lineage views unchanged. *Tests*: existing `test_graph_view_html` green, level selector present, deterministic output.
+- [x] **T51 — Superseded by T52.** A model level was tried in the Graph view and removed: Model lineage already covers it.
+- [x] **T52 — Graph view: project and dataset levels only.** Table and model levels removed; the dataset level aggregates all dependencies (dbt and matching, intra-project included), the project level stays cross-project. *Tests*: only `project` and `dataset` options, intra-project dbt edges embedded, existing tests green.
+
 ---
 
 ## V2 — to be scoped later
@@ -126,6 +132,22 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 - [ ] Versioning convention for manifests and outputs (`<run-or-commit>`).
 - [ ] Container image and triggering (manual, CI/CD, then event-driven).
 - [ ] Column-level lineage; full web application (server-side, persistent views).
+
+## Ideas — data governance backend (not scheduled, to be scoped)
+
+**Positioning**: not a governance platform. A cross-project lineage resolution engine that feeds existing governance tools (DataHub, OpenMetadata, Collibra, Purview, Atlan…). The HTML views stay a debug / review tool. Each idea needs a SPEC.md update before any code.
+
+- [ ] **I1 — OpenLineage export.** New `LineageWriter`, no change to the core. Mapping: model → job, relation → dataset (namespace = warehouse, name = `database.schema.table`, from `RelationKey`). `producer → source → consumer` = one dataset shared by two jobs of different projects. Match method / status / reason carried by a custom facet. Open question: the graph is static, so emit synthetic events or dataset facets only.
+- [ ] **I2 — Native connectors** (DataHub / OpenMetadata) if OpenLineage is not enough.
+- [ ] **I3 — Stable API.** Versioned contract on top of `graph.json` (REST or GraphQL) once V2 has a server.
+- [ ] **I4 — Persistence and history.** Versioned graphs, diff between runs, override history.
+- [ ] **I5 — Validation workflow.** Move a candidate/pending link to confirmed by a data owner, with rights and audit trail.
+- [ ] **I6 — Governance metadata.** Keep owners, tags, groups, descriptions and `meta` from manifests (PII / GDPR impact analysis).
+- [ ] **I7 — Consumers (users) in the chain.**
+  - Exposures (first step, no new input): dbt `exposures` (dashboard, notebook, ml, application; owner, url, maturity, depends_on) become a node type `exposure` linked to the models they read.
+  - People / teams: `owner` / `group` as attributes (I6), then optional owner nodes.
+  - Actual usage (later, optional): query-log or BI usage imported from a file, with no warehouse access in the core (SPEC §9).
+- [ ] **I8 — Column-level lineage** (already in V2).
 
 ## Open points
 

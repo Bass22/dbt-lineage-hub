@@ -148,7 +148,12 @@ A single file: graph data embedded as JSON, vanilla JS and CSS inline, **no CDN,
 
 **Table view** (existing). One row per *(producer project, producer dataset, consumer project)* built from matching edges: number of produced tables and of consumer models. Columns are sortable; a row expands into the produced tables, their relation, the consuming models and the method / status. Pending candidates are flagged.
 
-**Graph view** (existing). Producer datasets on the left, consumer projects on the right, one link per row of the table (width grows with the number of tables, dashed when pending). Hovering a node highlights its links; zoom and pan.
+**Graph view** (backlog M10, M11). Upstream on the left, downstream on the right, with a **level selector** (`#level=project|dataset`):
+
+- **Project** (default, most readable): producer project → consumer project, **cross-project links only** (from matching edges; intra-project edges would be self-loops), one link per pair (width grows with the number of tables, dashed when pending).
+- **Dataset**: upstream dataset → downstream dataset over **all dependencies** (dbt `declared` and matching, intra-project included), one link per dataset pair; dependencies inside a single dataset are ignored. A dataset can appear on both sides. The width and label of a link count the distinct upstream resources; the free-text filter matches project and dataset names.
+
+Clicking a project node focuses on it and shows the dataset level; clicking a dataset node focuses on its dependencies (click again to clear). A chip clears the focus; the level can be changed at any time. Hovering a node highlights its links; zoom and pan. Model-level dependencies are explored in the Model lineage view; there is no table or model level in the Graph view.
 
 **Shared filters** (existing). Free-text filter (project, dataset, table, model); clicking a project or dataset focuses on it, and a chip clears the focus.
 

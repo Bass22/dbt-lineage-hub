@@ -34,6 +34,34 @@ def test_graph_view_embeds_graph_and_is_self_contained(tmp_path: Path) -> None:
     assert "https://" not in html.replace("http://www.w3.org/2000/svg", "")
 
 
+def test_graph_view_offers_project_and_dataset_levels_only(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "graph_view.html"
+
+    GraphViewHtmlWriter(path).write(graph, report)
+
+    html = path.read_text(encoding="utf-8")
+    assert re.search(r'<select id="level"[^>]*>.*?value="project" selected.*?</select>', html, re.S)
+    for level in ("project", "dataset"):
+        assert f'<option value="{level}"' in html
+    for level in ("table", "model"):
+        assert f'<option value="{level}"' not in html
+
+
+def test_graph_view_embeds_intra_project_dependencies(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "graph_view.html"
+
+    GraphViewHtmlWriter(path).write(graph, report)
+
+    data = _embedded(path.read_text(encoding="utf-8"))
+    nodes = data["nodes"]
+    assert any(
+        edge[2] == "declared" and nodes[edge[0]]["p"] == nodes[edge[1]]["p"]
+        for edge in data["edges"]
+    )
+
+
 def test_graph_view_embeds_lineage_data(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "graph_view.html"

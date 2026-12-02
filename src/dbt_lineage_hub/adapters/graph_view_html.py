@@ -74,6 +74,7 @@ svg.drag{cursor:grabbing}
 <label><input type="radio" name="view" value="graph"> Graph</label>
 <label><input type="radio" name="view" value="lineage"> Model lineage</label>
 <input id="q" type="search" placeholder="Filter (project, dataset, table, model)..." size="36">
+<select id="level" class="off" title="Graph level"><option value="project" selected>Level: project</option><option value="dataset">Level: dataset (all dependencies)</option></select>
 <span id="lctl" class="off">
 <input id="mq" type="search" list="models" placeholder="Model, unique_id or relation..." size="40">
 <datalist id="models"></datalist>
@@ -120,7 +121,7 @@ legendEl.addEventListener("click", e => {
   if (!s) return;
   hidden.has(s.dataset.p) ? hidden.delete(s.dataset.p) : hidden.add(s.dataset.p);
   renderLegend();
-  if (mode === "lineage") show();
+  if (mode !== "table") show();
 });
 renderLegend();
 
@@ -158,12 +159,20 @@ const dbOf = (() => {
   return new Map([...counts].map(([p, c]) => [p, [...c].sort((a, b) => b[1] - a[1])[0][0]]));
 })();
 const projectLabel = p => dbOf.has(p) ? `${p} (${dbOf.get(p)})` : p;
-const labelOf = key => key.startsWith("C|") ? projectLabel(key.slice(2)) : key.split("|").slice(1).join(" · ");
+const labelOf = key => {
+  const [kind, a] = key.split("|");
+  if (kind === "C" || kind === "PP") return projectLabel(a);
+  return key.split("|").slice(1).join(" · ");
+};
+const keyProject = key => key.split("|")[1];
+
+// a row matches a focus key when it lies on that project or dataset
+const rowMatches = (g, r, f) => f === `PP|${g.pp}` || f === g.lk || f === g.rk;
 
 const query = () => qEl.value.trim().toLowerCase();
 function visible() {
   const q = query();
-  return G.filter(g => (!focusKey || g.lk === focusKey || g.rk === focusKey) && (!q || g.text.includes(q)));
+  return G.filter(g => (!focusKey || g.rows.some(r => rowMatches(g, r, focusKey))) && (!q || g.text.includes(q)));
 }
 
 // ---- table ----
@@ -213,47 +222,92 @@ tableEl.addEventListener("click", e => {
 });
 
 // ---- graph ----
-const NODE_H = 28, ROW = 44, LW = 360, RW = 200, GAP = 320;
+const NODE_H = 28, ROW = 44, LW = 360, RW = 260, GAP = 320;
+let level = "project";
+// all dependencies between datasets (dbt and matching, intra-project included); l / r are node keys
+let datasetLinkCache = null;
+function datasetLinks() {
+  if (datasetLinkCache) return datasetLinkCache;
+  const out = new Map(), nodes = D.nodes, dsKey = n => `${n.p}|${n.d || "(unknown)"}`;
+  for (const [u, d, , , status] of D.edges) {
+    const a = dsKey(nodes[u]), b = dsKey(nodes[d]);
+    if (a === b) continue;
+    const id = `${a}>${b}`;
+    const o = out.get(id) || out.set(id, {l: `P|${a}`, r: `Q|${b}`, tables: new Set(), models: new Set(), pending: false,
+      title: `${a.replace("|", " · ")} → ${b.replace("|", " · ")}`, text: `${a} ${b}`.toLowerCase()}).get(id);
+    o.tables.add(u); o.models.add(d); o.pending = o.pending || status === "pending";
+  }
+  return datasetLinkCache = [...out.values()];
+}
+const linkHasFocus = (o, f) => {
+  const [kind, ...rest] = f.split("|");
+  if (kind === "PP" || kind === "C") return keyProject(o.l) === rest[0] || keyProject(o.r) === rest[0];
+  const ds = rest.join("|");
+  return o.l === `P|${ds}` || o.r === `Q|${ds}`;
+};
+const sameDataset = (a, b) => /^[PQ]\|/.test(a) && /^[PQ]\|/.test(b) && a.slice(2) === b.slice(2);
+// links of the current level: l / r are node keys; tables and models are sets counted on the link
+function graphLinks() {
+  if (level === "dataset") {
+    const q = query();
+    return datasetLinks().filter(o => (!focusKey || linkHasFocus(o, focusKey)) && (!q || o.text.includes(q)));
+  }
+  const out = new Map();
+  for (const g of visible()) {
+    const o = out.get(g.key) || out.set(g.key, {l: `PP|${g.pp}`, r: `C|${g.cp}`, tables: new Set(), models: new Set(), pending: false,
+      title: `${projectLabel(g.pp)} → ${projectLabel(g.cp)}`}).get(g.key);
+    g.rows.forEach(r => { o.tables.add(r.p); r.cons.forEach(c => o.models.add(c)); });
+    o.pending = o.pending || g.pending;
+  }
+  return [...out.values()];
+}
 function renderGraph() {
-  const shown = visible();
-  const left = [...new Set(shown.map(g => g.lk))].sort((a, b) => labelOf(a).localeCompare(labelOf(b)));
+  const links = graphLinks();
+  const left = [...new Set(links.map(g => g.l))].sort((a, b) => labelOf(a).localeCompare(labelOf(b)) || a.localeCompare(b));
   const lpos = new Map(left.map((k, i) => [k, i]));
-  const bary = k => { const l = shown.filter(g => g.rk === k); return l.reduce((a, g) => a + lpos.get(g.lk), 0) / l.length; };
-  const right = [...new Set(shown.map(g => g.rk))].sort((a, b) => bary(a) - bary(b) || a.localeCompare(b));
+  const bary = k => { const l = links.filter(g => g.r === k); return l.reduce((a, g) => a + lpos.get(g.l), 0) / l.length; };
+  const right = [...new Set(links.map(g => g.r))].sort((a, b) => bary(a) - bary(b) || labelOf(a).localeCompare(labelOf(b)) || a.localeCompare(b));
   const ypos = new Map();
   left.forEach((k, i) => ypos.set(k, i * ROW));
   right.forEach((k, i) => ypos.set(k, i * ROW));
   vp.textContent = "";
   const eg = el("g", {}, vp), ng = el("g", {}, vp), tg = el("g", {}, vp), els = new Map();
-  const x1 = LW, x2 = LW + GAP, mx = (x1 + x2) / 2;
-  for (const g of shown) {
-    const y1 = ypos.get(g.lk) + NODE_H / 2, y2 = ypos.get(g.rk) + NODE_H / 2;
-    const p = el("path", {class: "edge" + (g.pending ? " pending" : ""), "stroke-width": 1.5 + Math.log2(g.tables) * 1.6,
+  const x1 = LW, rw = level === "dataset" ? LW : RW, x2 = LW + GAP, mx = (x1 + x2) / 2;
+  for (const g of links) {
+    const tables = g.tables.size, y1 = ypos.get(g.l) + NODE_H / 2, y2 = ypos.get(g.r) + NODE_H / 2;
+    const p = el("path", {class: "edge" + (g.pending ? " pending" : ""), "stroke-width": 1.5 + Math.log2(Math.max(1, tables)) * 1.6,
       d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}, eg);
-    el("title", {}, p).textContent = `${g.pp} · ${g.ds} → ${projectLabel(g.cp)}: ${g.tables} tables, ${g.models} consumer models`;
-    p._k = [g.lk, g.rk];
+    el("title", {}, p).textContent = `${g.title}: ${tables} ${level === "dataset" ? "upstream resources" : "tables"}, ${g.models.size} ${level === "dataset" ? "downstream resources" : "consumer models"}`;
+    p._k = [g.l, g.r];
     const t = el("text", {class: "lbl", x: x1 + (x2 - x1) * 0.28, y: y1 + (y2 - y1) * 0.18 - 3}, tg);
-    t.textContent = g.tables; t._k = p._k;
+    t.textContent = tables; t._k = p._k;
   }
-  const node = (key, x, w, project, text) => {
-    const g = el("g", {class: "node" + (key === focusKey ? " focus" : ""), transform: `translate(${x},${ypos.get(key)})`}, ng);
+  const node = (key, x, w, text) => {
+    const g = el("g", {class: "node" + (key === focusKey || focusKey && sameDataset(key, focusKey) ? " focus" : ""), transform: `translate(${x},${ypos.get(key)})`}, ng);
+    const project = keyProject(key), drill = level === "project";
     el("rect", {width: w, height: NODE_H, rx: 5, fill: color(project), stroke: color(project)}, g);
-    const shownText = text.replace(/ · .*\\./, " · ");
-    el("text", {x: 8, y: 18}, g).textContent = shownText.length > 52 ? shownText.slice(0, 51) + "…" : shownText;
-    el("title", {}, g).textContent = text + "\\n(click to focus)";
+    const shownText = text.replace(/ · .*\\./, " · "), max = Math.floor(w / 6.6);
+    el("text", {x: 8, y: 18}, g).textContent = shownText.length > max ? shownText.slice(0, max - 1) + "…" : shownText;
+    el("title", {}, g).textContent = text + (drill ? "\\n(click to focus and show the dataset level)" : "\\n(click to focus on its dependencies)");
     g.addEventListener("mouseenter", () => {
       vp.querySelectorAll(".edge, .lbl").forEach(e => e.classList.toggle("dim", !e._k.includes(key)));
-      els.forEach((n, k) => n.classList.toggle("dim", k !== key && !shown.some(s => s.lk === key && s.rk === k || s.rk === key && s.lk === k)));
+      els.forEach((n, k) => n.classList.toggle("dim", k !== key && !links.some(s => s.l === key && s.r === k || s.r === key && s.l === k)));
     });
     g.addEventListener("mouseleave", () => vp.querySelectorAll(".dim").forEach(e => e.classList.remove("dim")));
-    g.addEventListener("click", () => { if (!moved) { focusKey = focusKey === key ? null : key; show(); } });
+    g.addEventListener("click", () => {
+      if (moved) return;
+      if (focusKey !== null && (focusKey === key || sameDataset(key, focusKey))) focusKey = null;
+      else { focusKey = key; if (drill) level = "dataset"; }
+      show();
+    });
     els.set(key, g);
   };
-  left.forEach(k => node(k, 0, LW, k.split("|")[1], labelOf(k)));
-  right.forEach(k => node(k, x2, RW, k.slice(2), labelOf(k)));
-  statsEl.textContent = `${left.length} producer datasets, ${right.length} consumer projects, ${shown.length} links`;
+  left.forEach(k => node(k, 0, LW, labelOf(k)));
+  right.forEach(k => node(k, x2, rw, labelOf(k)));
+  const unit = {project: ["producer projects", "consumer projects"], dataset: ["upstream datasets", "downstream datasets"]}[level];
+  statsEl.textContent = `${left.length} ${unit[0]}, ${right.length} ${unit[1]}, ${links.length} links`;
   const h = Math.max(left.length, right.length) * ROW, r = svg.getBoundingClientRect();
-  view.k = Math.min(1.4, r.width / (x2 + RW + 40), Math.max(0.7, r.height / (h + 40)));
+  view.k = Math.min(1.4, r.width / (x2 + rw + 40), Math.max(0.7, r.height / (h + 40)));
   view.x = 20; view.y = 20; apply();
 }
 function apply() { vp.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`); }
@@ -361,8 +415,10 @@ function openLineage(i) {
 
 // ---- state ----
 function show() {
-  const isTable = mode === "table", isLin = mode === "lineage";
+  const isTable = mode === "table", isLin = mode === "lineage", isGraph = mode === "graph";
   document.querySelector(`input[name="view"][value="${mode}"]`).checked = true;
+  levelEl.value = level;
+  levelEl.classList.toggle("off", !isGraph);
   tableEl.classList.toggle("off", !isTable);
   svg.classList.toggle("off", isTable);
   qEl.classList.toggle("off", isLin);
@@ -377,11 +433,18 @@ function show() {
     if (dirEl.value !== "both") hash += "&dir=" + dirEl.value;
     if (depthEl.value !== "") hash += "&depth=" + depthEl.value;
   } else if (focusKey !== null) hash += "&focus=" + encodeURIComponent(focusKey);
+  if (isGraph && level !== "project") hash += "&level=" + level;
   try { history.replaceState(null, "", hash); } catch (e) { /* not available on every origin */ }
 }
 document.querySelectorAll('input[name="view"]').forEach(r => r.addEventListener("change", () => { mode = r.value; show(); }));
 focusEl.addEventListener("click", () => { focusKey = null; show(); });
 qEl.addEventListener("input", show);
+const levelEl = document.getElementById("level");
+levelEl.addEventListener("change", () => {
+  level = levelEl.value;
+  if (level === "project" && focusKey !== null && focusKey.startsWith("Q|")) focusKey = "P|" + focusKey.slice(2);
+  show();
+});
 mqEl.addEventListener("input", () => { const i = resolveNode(mqEl.value); if (i !== null && i !== lin) openLineage(i); });
 mqEl.addEventListener("change", () => { const i = resolveNode(mqEl.value, true); if (i !== null) openLineage(i); });
 dirEl.addEventListener("change", show);
@@ -397,7 +460,8 @@ if (wantedView === "lineage") {
   if (i >= 0) lin = i;
   if (["up", "down"].includes(params.get("dir"))) dirEl.value = params.get("dir");
   if (["1", "2", "3", "4", "5"].includes(params.get("depth"))) depthEl.value = params.get("depth");
-} else if (wanted && G.some(g => g.lk === wanted || g.rk === wanted)) focusKey = wanted;
+} else if (wanted && (G.some(g => g.rows.some(r => rowMatches(g, r, wanted))) || datasetLinks().some(o => linkHasFocus(o, wanted)))) focusKey = wanted;
+if (["project", "dataset"].includes(params.get("level"))) level = params.get("level");
 show();
 </script></body></html>
 """
