@@ -9,6 +9,7 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 - Code, file names, commits: **English**.
 - Unit tests run on objects built in memory; anonymized manifests are reserved for adapter and acceptance tests.
 - No client data in the repository: `private/` is ignored by Git.
+- **Docs first, docs after**: update SPEC.md / backlog.md before any code; update README.md and other docs after each code change (see AGENTS.md).
 
 ## Decisions
 
@@ -89,17 +90,17 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 
 ## M6 — Outputs
 
-- [ ] **T33 — Local manifest reader.** `ManifestReader` on the file system (composes T22–T26). *Tests*: missing file, valid file.
-- [ ] **T34 — `graph.json`.** Nodes, edges, match metadata, format version; sorted keys. *Tests*: snapshot + two runs produce identical bytes.
-- [ ] **T35 — `report.json`.** Parsing errors, unresolved sources, collisions, candidates, invalid overrides, counters, project-level view (T20). *Tests*: one issue of each type; producers and consumers of a project.
-- [ ] **T36 — `edges.csv`.** Columns: upstream project, producer, downstream source, consumer if any, method, status, reason. *Tests*: one row per consumer; source without consumer.
-- [ ] **T37 — `graph.graphml`.** Typed node and edge attributes. *Tests*: XML read back, attributes present.
-- [ ] **T38 — `report.html`.** Self-contained static page (no CDN): summary, tables of issues and match edges. *Tests*: sections present, HTML escaping.
+- [x] **T33 — Local manifest reader.** `ManifestReader` on the file system (composes T22–T26). *Tests*: missing file, valid file.
+- [x] **T34 — `graph.json`.** Nodes, edges, match metadata, format version; sorted keys. *Tests*: snapshot + two runs produce identical bytes.
+- [x] **T35 — `report.json`.** Parsing errors, unresolved sources, collisions, candidates, invalid overrides, counters, project-level view (T20). *Tests*: one issue of each type; producers and consumers of a project.
+- [x] **T36 — `edges.csv`.** Columns: upstream project, producer, downstream source, consumer if any, method, status, reason. *Tests*: one row per consumer; source without consumer.
+- [x] **T37 — `graph.graphml`.** Typed node and edge attributes. *Tests*: XML read back, attributes present.
+- [x] **T38 — `report.html`.** Self-contained static page (no CDN): summary, tables of issues and match edges. *Tests*: sections present, HTML escaping.
 
 ## M7 — CLI
 
-- [ ] **T39 — Command `dbt-lineage-hub build --config <path> --out <dir>`.** Wires the adapters. *Tests*: run on synthetic fixtures, files produced.
-- [ ] **T40 — Exit codes and logs.** `0` success, `1` at least one manifest failed, `2` invalid config; issue summary on stderr. *Tests*: one case per code.
+- [x] **T39 — Command `dbt-lineage-hub build --config <path> --out <dir>`.** Wires the adapters. *Tests*: run on synthetic fixtures, files produced.
+- [x] **T40 — Exit codes and logs.** `0` success, `1` at least one manifest failed, `2` invalid config; issue summary on stderr. *Tests*: one case per code.
 
 ## M8 — Anonymized fixtures and acceptance
 
@@ -109,6 +110,13 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 - [ ] **T44 — End-to-end acceptance test.** CLI on the two anonymized fixtures, checks the criteria of SPEC.md §8: `model → model` dependencies kept, sources distinct, exact matches on the full relation, "different schemas" cases not linked without an override then linked with one, producer/consumer view per project, complete report, deterministic output.
 - [ ] **T45 — README.** Install, config example, command, description of the outputs.
 
+## M9 — Model lineage view (in `graph_view.html`)
+
+- [x] **T46 — Lineage view data.** Pure function building the view model from the global lineage: nodes (id, name, type, project, relation, external flag), edges (kind, status, method, reason), project list with deterministic color palette. *Tests*: palette stable and distinct per project, external source flagged.
+- [x] **T47 — Traversal.** Pure function: from a node, upstream/downstream/both with depth limit, across projects (dbt + matching edges). *Tests*: cross-project chain, depth limit, direction, cycle-safe.
+- [x] **T48 — "Model lineage" view in `GraphViewHtmlWriter`.** Third view next to Table/Graph, same file and same project colors: model search, direction/depth controls, legend toggles, edge styling by kind/status, links from the Table/Graph views, URL hash. Existing views unchanged. *Tests*: existing `test_graph_view_html` still green, no external URL, data embedded and escaped, byte-identical across two runs.
+- [ ] **T49 — Acceptance.** No new writer (already wired in the CLI); E2E check on the anonymized fixtures: selecting a model shows its cross-project dependencies. *Tests*: file produced, expected nodes/colors present.
+
 ---
 
 ## V2 — to be scoped later
@@ -117,7 +125,7 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 - [ ] Read and write on object storage behind the existing ports (GCS, S3, Azure…), with no dependency in the core.
 - [ ] Versioning convention for manifests and outputs (`<run-or-commit>`).
 - [ ] Container image and triggering (manual, CI/CD, then event-driven).
-- [ ] Column-level lineage; dynamic visualization UI.
+- [ ] Column-level lineage; full web application (server-side, persistent views).
 
 ## Open points
 

@@ -1,0 +1,63 @@
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from dbt_lineage_hub.adapters.graph_view_html import GraphViewHtmlWriter
+from dbt_lineage_hub.domain.graph import LineageGraph
+from dbt_lineage_hub.domain.node import Node, ResourceType
+
+from .sample import nid, sample
+
+
+def _embedded(html: str) -> dict[str, Any]:
+    match = re.search(r'<script type="application/json" id="data">(.*?)</script>', html, re.S)
+    assert match
+    data: dict[str, Any] = json.loads(match.group(1))
+    return data
+
+
+def test_graph_view_embeds_graph_and_is_self_contained(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "sub" / "graph_view.html"
+
+    GraphViewHtmlWriter(path).write(graph, report)
+
+    html = path.read_text(encoding="utf-8")
+    data = _embedded(html)
+    assert len(data["nodes"]) == len(graph.nodes)
+    assert len(data["edges"]) == len(graph.edges)
+    assert any(edge[2] == "match" for edge in data["edges"])
+    for view in ("table", "graph", "lineage"):
+        assert f'name="view" value="{view}"' in html
+    assert "src=" not in html
+    assert "https://" not in html.replace("http://www.w3.org/2000/svg", "")
+
+
+def test_graph_view_embeds_lineage_data(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "graph_view.html"
+
+    GraphViewHtmlWriter(path).write(graph, report)
+
+    data = _embedded(path.read_text(encoding="utf-8"))
+    assert sorted(data["colors"]) == ["cons", "other", "prod"]
+    assert len(set(data["colors"].values())) == 3
+    external = {node["n"] for node in data["nodes"] if node["x"]}
+    assert external == {"dup", "nowhere", "moved", "self"}
+    reasons = {edge[5] for edge in data["edges"] if edge[3] == "configured"}
+    assert reasons == {"validated by <owner>"}
+
+
+def test_graph_view_is_deterministic_and_escapes_script_end(tmp_path: Path) -> None:
+    graph, report = sample()
+    first, second = tmp_path / "a.html", tmp_path / "b.html"
+    GraphViewHtmlWriter(first).write(graph, report)
+    GraphViewHtmlWriter(second).write(graph, report)
+    assert first.read_bytes() == second.read_bytes()
+
+    node = Node(nid("p", "model.p.x"), ResourceType.MODEL, "</script><b>", None, "table")
+    GraphViewHtmlWriter(first).write(LineageGraph([node], []), report)
+    html = first.read_text(encoding="utf-8")
+    assert html.count("</script>") == 2
+    assert _embedded(html)["nodes"][0]["n"] == "</script><b>"

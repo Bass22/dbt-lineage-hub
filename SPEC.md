@@ -1,4 +1,4 @@
-# Specification — centralized dbt lineage
+﻿# Specification — centralized dbt lineage
 
 ## 1. Goal
 
@@ -28,6 +28,7 @@ The output is a **central graph**, not a synthetic `manifest.json` meant to be c
 - Several projects, one environment per configuration file.
 - Matching of sources against the physical relations exposed by models, seeds and snapshots.
 - Quality report and graph exports.
+- **Model lineage view** in the interactive `graph_view.html` (self-contained): filter on a dbt model and see its dependencies across projects, one color per project.
 
 ### Version 2 (to be defined)
 
@@ -134,11 +135,33 @@ For each run:
 - `edges.csv`: tabular export of cross-project links;
 - `graph.graphml`: export for visualization tools;
 - `report.html`: static, self-contained summary;
+- `graph_view.html`: self-contained interactive view of cross-project links, with a dataset-level Table/Graph view and a model lineage view (see below);
 - `report.json`: parsing errors, unresolved sources, collisions, candidates, and a **project-level view** (producer projects and consumer projects of each project).
 
 Each matching edge exposes the upstream project, the producer, the downstream source, the consumer if any, the matching method and the validation status.
 
 The result is deterministic for the same inputs and configuration.
+
+### Interactive view (`graph_view.html`)
+
+A single file: graph data embedded as JSON, vanilla JS and CSS inline, **no CDN, no server, no network access**. It opens by double-click. It is deterministic for the same inputs and configuration. Project colors (assigned from sorted project names) and the legend are shared by all views; the current view and focus are kept in the URL hash (`#view=<table|graph|lineage>&focus=<key>`, plus `dir=up|down` and `depth=<n>` in the lineage view) so a state can be shared.
+
+**Table view** (existing). One row per *(producer project, producer dataset, consumer project)* built from matching edges: number of produced tables and of consumer models. Columns are sortable; a row expands into the produced tables, their relation, the consuming models and the method / status. Pending candidates are flagged.
+
+**Graph view** (existing). Producer datasets on the left, consumer projects on the right, one link per row of the table (width grows with the number of tables, dashed when pending). Hovering a node highlights its links; zoom and pan.
+
+**Shared filters** (existing). Free-text filter (project, dataset, table, model); clicking a project or dataset focuses on it, and a chip clears the focus.
+
+**Model lineage view** (backlog M9). A third view, no separate file. Requirements:
+
+
+
+- **Model filter**: search box with autocompletion on model name, `unique_id` or relation; selecting a model focuses the view on it. Seeds, snapshots and sources can also be selected.
+- **Dependencies shown**: the focused model and all its upstream and downstream dependencies, **across projects**, following both dbt dependencies and matching edges. A toggle chooses upstream, downstream or both; a depth selector limits the traversal (default: unlimited).
+- **One color per project**: each node is colored by its project, with a legend listing the projects. Colors are assigned deterministically (sorted project names) and are distinguishable; the legend can toggle a project on or off.
+- **Node information**: name, type (model, seed, snapshot, source), project, rendered relation. Sources without a producer (external) have a distinct marker.
+- **Edge distinction**: dbt dependency vs. cross-project matching edge; matches with a status other than validated (candidate, ambiguous, override) are visually distinct and expose the method and reason on hover.
+- **Entry points**: from the Table view (expanded rows), clicking a produced table or consumer model opens its lineage (`#view=lineage&focus=<id>`).
 
 ## 8. Acceptance criteria
 
@@ -151,6 +174,7 @@ The result is deterministic for the same inputs and configuration.
 - Sources sharing a source name but pointing to different tables stay distinct.
 - Ambiguities, external sources and missing projects appear in the report.
 - For a given project, the report lists the projects producing its sources and the projects consuming its models.
+- `graph_view.html` lets one select a model and displays its upstream and downstream dependencies across projects, colored by project with a legend; the page works offline from a single file.
 - Matching rules are covered by unit tests using anonymized manifests.
 
 ## 9. Decisions
@@ -159,4 +183,4 @@ The result is deterministic for the same inputs and configuration.
 - **No physical merge of manifests**: the output is a separate central graph.
 - **No unvalidated automatic fallback** on `database + table name`.
 - **No data warehouse dependency** to compute the graph.
-- **No dynamic UI required**: a static HTML report is enough for version 1.
+- **Lightweight interactive UI in version 1**: a single self-contained HTML file (embedded data, vanilla JS, no CDN, no backend). A full web application remains out of scope.
