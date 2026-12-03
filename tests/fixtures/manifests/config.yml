@@ -1,0 +1,4 @@
+version: 1
+projects:
+  - {name: upstream, manifest: upstream.json}
+  - {name: downstream, manifest: downstream.json}

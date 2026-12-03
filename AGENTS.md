@@ -25,6 +25,8 @@ uv run dbt-lineage-hub build --config <config.yml> --out <dir>   # or --out gs:/
 docker build -t dbt-lineage-hub .        # container image (see docs/deployment.md)
 ```
 
+Regenerate fixtures: `uv run python tools/anonymize_manifest.py --mapping private/mapping.json --manifest <in> <out> ...` (see README, "Test fixtures").
+
 Run pytest, ruff and mypy before every commit; all three must be green.
 
 ## Architecture
@@ -64,7 +66,7 @@ Design (backlog M16): `report.html` stays static (no script) and both pages shar
 
 ## Agent skills
 
-Optional, in `.github/skills/`: `qa-recette` (acceptance check on anonymized fixtures, before closing a behavior/output change) and `refactor` (cleanup limited to the code touched by the task, on request). They rely on the existing tests, ruff, mypy and `tests/architecture/`.
+Optional, in `.github/skills/`: `qa-recette` (acceptance check on anonymized fixtures, before closing a behavior/output change), `refactor` (cleanup limited to the code touched by the task, on request) and `security-review` (data leaks, secrets, untrusted input, HTML escaping, IAM, image and CI, before closing a change that touches them). They rely on the existing tests, ruff, mypy and `tests/architecture/`.
 
 ## Data and security
 

@@ -1,0 +1,112 @@
+import io
+import json
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+from dbt_lineage_hub.entrypoints.cli import main
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "manifests"
+CANDIDATE_SOURCE = "source.project_002.source_033.table_1390"
+CANDIDATE_PRODUCER = "model.project_001.table_1390"
+
+
+def _build(config: Path, out: Path) -> int:
+    return main(["build", "--config", str(config), "--out", str(out)], io.StringIO())
+
+
+def _json(path: Path) -> Any:
+    return json.loads(path.read_text("utf-8"))
+
+
+def _with_override(tmp_path: Path) -> Path:
+    config = tmp_path / "config.yml"
+    config.write_text(
+        "version: 1\nprojects:\n"
+        f"  - {{name: upstream, manifest: {FIXTURES / 'upstream.json'}}}\n"
+        f"  - {{name: downstream, manifest: {FIXTURES / 'downstream.json'}}}\n"
+        "overrides:\n"
+        "  - consumer_project: downstream\n"
+        f"    source_unique_id: {CANDIDATE_SOURCE}\n"
+        "    producer_project: upstream\n"
+        f"    producer_unique_id: {CANDIDATE_PRODUCER}\n"
+        "    status: confirmed\n"
+        "    reason: validated\n"
+    )
+    return config
+
+
+def _match_edges(graph: Any, method: str) -> list[Any]:
+    return [e for e in graph["edges"] if e["kind"] == "match" and e["method"] == method]
+
+
+def test_acceptance_on_anonymized_fixtures(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+
+    assert _build(FIXTURES / "config.yml", out) == 0
+    graph, report = _json(out / "graph.json"), _json(out / "report.json")
+    nodes = {(n["id"]["project"], n["id"]["unique_id"]): n for n in graph["nodes"]}
+
+    def kind(ref: Any) -> str:
+        return str(nodes[(ref["project"], ref["unique_id"])]["resource_type"])
+
+    # model -> model dependencies are kept
+    declared = [e for e in graph["edges"] if e["kind"] == "declared"]
+    assert any(kind(e["upstream"]) == kind(e["downstream"]) == "model" for e in declared)
+
+    # sources stay distinct from models and from each other, even with a shared source name
+    sources = [n for n in graph["nodes"] if n["resource_type"] == "source"]
+    manifest_sources = sum(
+        len(_json(FIXTURES / name)["sources"]) for name in ("upstream.json", "downstream.json")
+    )
+    assert len(sources) == manifest_sources
+    assert max(Counter(n["id"]["unique_id"].split(".")[2] for n in sources).values()) > 1
+
+    # exact matches use the full rendered relation
+    exact = _match_edges(graph, "exact")
+    assert exact
+    for edge in exact:
+        producer = nodes[(edge["upstream"]["project"], edge["upstream"]["unique_id"])]
+        source = nodes[(edge["downstream"]["project"], edge["downstream"]["unique_id"])]
+        assert producer["relation"] == source["relation"]
+    assert report["counters"]["match_methods"] == {"exact": len(exact)}
+
+    # "same table, different schema" is reported and not linked without an override
+    assert f"downstream:{CANDIDATE_SOURCE}" in {c["source"] for c in report["candidates"]}
+    linked = {e["downstream"]["unique_id"] for e in graph["edges"] if e["kind"] == "match"}
+    assert CANDIDATE_SOURCE not in linked
+
+    # complete report
+    assert report["unresolved_sources"] and report["same_project"]
+    assert report["manifest_errors"] == [] and report["invalid_overrides"] == []
+
+    # producer / consumer view per project
+    assert report["project_view"]["downstream"]["producers"] == ["upstream"]
+    assert report["project_view"]["upstream"]["consumers"] == ["downstream"]
+
+
+def test_override_links_the_different_schema_case(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+
+    assert _build(_with_override(tmp_path), out) == 0
+    configured = _match_edges(_json(out / "graph.json"), "configured")
+
+    assert [(e["upstream"]["unique_id"], e["downstream"]["unique_id"]) for e in configured] == [
+        (CANDIDATE_PRODUCER, CANDIDATE_SOURCE)
+    ]
+    assert [e["status"] for e in configured] == ["confirmed"]
+
+
+def test_outputs_are_deterministic_and_graph_view_shows_both_projects(tmp_path: Path) -> None:
+    first, second = tmp_path / "one", tmp_path / "two"
+
+    assert _build(FIXTURES / "config.yml", first) == 0
+    assert _build(FIXTURES / "config.yml", second) == 0
+
+    names = sorted(p.name for p in first.iterdir())
+    assert len(names) == 6
+    for name in names:
+        assert (first / name).read_bytes() == (second / name).read_bytes()
+    view = (first / "graph_view.html").read_text("utf-8")
+    assert "upstream" in view and "downstream" in view
+    assert "https://" not in view

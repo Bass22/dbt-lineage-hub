@@ -23,6 +23,51 @@ uv run --extra gcs dbt-lineage-hub build --config config.yml --out gs://my-bucke
 
 `--out` is a local directory or a `gs://bucket[/prefix]` URI. With GCS, the outputs are rendered locally first and uploaded only if all of them are rendered; existing objects with the same name are overwritten. Exit codes: `0` success, `1` at least one `manifest_error`, `2` invalid config or invalid `--out`, `3` outputs could not be written. Required rights and the Cloud Run / Airflow setup, container image and release: [docs/deployment.md](docs/deployment.md).
 
+## Configuration example
+
+```yaml
+version: 1
+projects:
+  - name: upstream_project
+    manifest: manifests/upstream/manifest.json
+  - name: consumer_project
+    manifest: gs://my-bucket/dbt/consumer/manifest.json
+matching:
+  allow_unique_database_table_candidate: false
+overrides:
+  - consumer_project: consumer_project
+    source_unique_id: source.consumer_project.exposed.fact_kpi
+    producer_project: upstream_project
+    producer_unique_id: model.upstream_project.fact_kpi
+    status: confirmed
+    reason: "Validated by the data owner"
+```
+
+## Outputs
+
+`build` writes six deterministic files (no timestamps, sorted keys):
+
+| File | Content |
+|---|---|
+| `graph.json` | Nodes, declared and match edges (`method`, `status`, `reason`). |
+| `report.json` | Quality report, see below. |
+| `report.html` | Readable static twin of the report. |
+| `edges.csv` | One row per producer → source → consumer, with method and status. |
+| `graph.graphml` | The same graph with typed attributes, for graph tools. |
+| `graph_view.html` | Interactive single-file view, see below. |
+
+## Test fixtures
+
+`tests/fixtures/manifests/` holds two anonymized manifests (`upstream.json`, `downstream.json`) and their `config.yml`; they feed the acceptance tests. They are generated from real manifests with one shared mapping, so cross-project matches survive:
+
+```bash
+uv run python tools/anonymize_manifest.py --mapping private/mapping.json \
+  --manifest private/<upstream>.json tests/fixtures/manifests/upstream.json \
+  --manifest private/<downstream>.json tests/fixtures/manifests/downstream.json
+```
+
+The tool keeps only lineage fields and replaces projects, databases, schemas, source names, tables and `unique_id`s with stable pseudonyms. `private/` (mapping, `denylist.txt`, real manifests) is Git-ignored. `tests/test_no_client_data.py` fails if a denylisted term appears anywhere in the repository, and is skipped when `private/denylist.txt` is absent.
+
 ## The report
 
 `report.json` (and its readable twin `report.html`) is the quality report of a build. It never changes the lineage on its own: it tells you what was linked, what was not, and why. Output is deterministic, so two reports can be diffed.

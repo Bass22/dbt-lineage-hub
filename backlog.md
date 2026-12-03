@@ -104,11 +104,11 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 
 ## M8 — Anonymized fixtures and acceptance
 
-- [ ] **T41 — Manifest slimming.** Tool `tools/anonymize_manifest.py`: keeps only the fields needed for lineage (drops macros, docs, SQL, descriptions, columns, paths). *Tests*: kept and dropped fields.
-- [ ] **T42 — Consistent pseudonymization.** Deterministic replacement of databases, schemas, project names, tables and `unique_id`, with **one mapping shared across manifests** (cross-project matches must survive). Mapping stored in `private/`. *Tests*: same input → same output; a relation shared by two manifests stays shared.
-- [ ] **T43 — Fixture generation + leak test.** Fixtures in `tests/fixtures/manifests/`. *Tests*: no term from the denylist (`private/denylist.txt`) anywhere in the repository; test skipped when `private/` is absent.
-- [ ] **T44 — End-to-end acceptance test.** CLI on the two anonymized fixtures, checks the criteria of SPEC.md §8: `model → model` dependencies kept, sources distinct, exact matches on the full relation, "different schemas" cases not linked without an override then linked with one, producer/consumer view per project, complete report, deterministic output.
-- [ ] **T45 — README.** Install, config example, command, description of the outputs.
+- [x] **T41 — Manifest slimming.** Tool `tools/anonymize_manifest.py`: keeps only the fields needed for lineage (drops macros, docs, SQL, descriptions, columns, paths). *Tests*: kept and dropped fields.
+- [x] **T42 — Consistent pseudonymization.** Deterministic replacement of databases, schemas, project names, tables and `unique_id`, with **one mapping shared across manifests** (cross-project matches must survive). Mapping stored in `private/`. *Tests*: same input → same output; a relation shared by two manifests stays shared.
+- [x] **T43 — Fixture generation + leak test.** Fixtures in `tests/fixtures/manifests/`. *Tests*: no term from the denylist (`private/denylist.txt`) anywhere in the repository; test skipped when `private/` is absent.
+- [x] **T44 — End-to-end acceptance test.** CLI on the two anonymized fixtures, checks the criteria of SPEC.md §8: `model → model` dependencies kept, sources distinct, exact matches on the full relation, "different schemas" cases not linked without an override then linked with one, producer/consumer view per project, complete report, deterministic output.
+- [x] **T45 — README.** Install, config example, command, description of the outputs.
 
 ## M9 — Model lineage view (in `graph_view.html`)
 
@@ -197,6 +197,10 @@ Scope: a container image running the CLI (Cloud Run job, any container runtime),
 - [x] **T73 — `Dockerfile` and `.dockerignore`.** *Done when*: `docker build` succeeds, `docker run <image> build --help` works, the image contains no `private/`, tests or `.git`, and runs as non-root. *Status*: the `uv sync` step was validated outside Docker (no dev dependency, `gcs` present); the first `docker build` is run by CI (job `image`).
 - [x] **T74 — Release workflow.** `.github/workflows/release.yml`: on tag `v*`, build and push `ghcr.io/<owner>/dbt-lineage-hub:<tag>` (and `latest`), `permissions: packages: write`, no secret other than `GITHUB_TOKEN`. CI also builds the image (no push) on pull requests. *Done when*: the workflow is valid and the tag push publishes the image.
 - [x] **T75 — Docs after.** `docs/deployment.md` (build, run locally, Cloud Run job arguments, release procedure), README, AGENTS.md commands.
+
+## M19 — Security review skill
+
+- [x] **T76 — Security review skill.** `.github/skills/security-review/SKILL.md`: review checklist limited to the code touched by the task (client data leaks, secrets, untrusted input, HTML outputs, GCS/IAM, image, CI, dependencies). Short, on demand, no new tool. Docs: AGENTS.md section "Agent skills". *Done when*: the skill exists and is referenced in AGENTS.md.
 
 ## M20 — Refactoring
 
