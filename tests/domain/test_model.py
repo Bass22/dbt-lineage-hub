@@ -6,6 +6,7 @@ from dbt_lineage_hub.domain.ids import NodeId, ProjectId
 from dbt_lineage_hub.domain.lineage import ProjectLineage
 from dbt_lineage_hub.domain.node import Node, ResourceType
 from dbt_lineage_hub.domain.relation import RelationKey, RelationParseError
+from tests.builders import declared
 
 
 def node_id(unique_id: str, project: str = "p") -> NodeId:
@@ -16,10 +17,6 @@ def make_node(
     unique_id: str, resource_type: ResourceType = ResourceType.MODEL, project: str = "p"
 ) -> Node:
     return Node(node_id(unique_id, project), resource_type, unique_id.split(".")[-1])
-
-
-def declared(upstream: NodeId, downstream: NodeId) -> Edge:
-    return Edge(upstream, downstream, EdgeKind.DECLARED)
 
 
 # T04
@@ -44,6 +41,27 @@ def test_relation_key_equality_and_partial_key() -> None:
     assert key == RelationKey("db", "sch", "tbl")
     assert key != RelationKey("db", "other", "tbl")
     assert key.partial_key == RelationKey("db", "other", "tbl").partial_key == ("db", "tbl")
+
+
+# T78
+def test_relation_key_renders_relation_and_dataset() -> None:
+    key = RelationKey("db", "sch", "tbl")
+
+    assert str(key) == "db.sch.tbl"
+    assert key.dataset == "db.sch"
+
+
+# T78
+def test_edge_helpers() -> None:
+    a, b = node_id("a"), node_id("b")
+    match = Edge(a, b, EdgeKind.MATCH, MatchMethod.EXACT, MatchStatus.CONFIRMED)
+    pending = Edge(a, b, EdgeKind.MATCH, MatchMethod.CANDIDATE, MatchStatus.PENDING)
+
+    assert match.is_match and not match.is_pending
+    assert pending.is_match and pending.is_pending
+    assert not declared(a, b).is_match and not declared(a, b).is_pending
+    assert (match.method_value, pending.method_value) == ("exact", "candidate")
+    assert declared(a, b).method_value is None
 
 
 # T06

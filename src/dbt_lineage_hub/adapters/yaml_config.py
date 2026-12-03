@@ -7,7 +7,7 @@ from typing import Any
 
 import yaml
 
-from .gcs_manifest_reader import GCS_SCHEME, split_gcs_uri
+from .gcs import GCS_SCHEME, split_gcs_uri
 
 SUPPORTED_VERSION = 1
 _CONFIRMED = "confirmed"

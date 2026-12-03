@@ -6,7 +6,8 @@ from dbt_lineage_hub.application.ports import ManifestReader
 from dbt_lineage_hub.domain.ids import ProjectId
 from dbt_lineage_hub.domain.lineage import ProjectLineage
 
-from .gcs_manifest_reader import GCS_SCHEME, GcsManifestReader
+from .gcs import GCS_SCHEME
+from .gcs_manifest_reader import GcsManifestReader
 
 
 class RoutingManifestReader:

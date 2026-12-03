@@ -7,25 +7,8 @@ from dbt_lineage_hub.application.ports import ManifestReadError
 from dbt_lineage_hub.domain.ids import ProjectId
 from dbt_lineage_hub.domain.lineage import ProjectLineage
 
-from .dbt_manifest import ManifestError, parse_manifest
-
-GCS_SCHEME = "gs://"
-
-
-def split_gcs_uri(uri: str) -> tuple[str, str] | None:
-    """Returns (bucket, object) for gs://bucket/object, None when the URI is malformed."""
-    bucket, _, name = uri.removeprefix(GCS_SCHEME).partition("/")
-    return (bucket, name) if bucket and name else None
-
-
-def default_client_factory() -> Any:
-    try:
-        from google.cloud import storage
-    except ImportError as error:
-        raise ManifestReadError(
-            "google-cloud-storage is not installed (pip install dbt-lineage-hub[gcs])"
-        ) from error
-    return storage.Client()
+from .gcs import GcsClientError, default_client_factory, gcs_error_reason, split_gcs_uri
+from .manifest_parsing import parse_located_manifest
 
 
 class GcsManifestReader:
@@ -42,22 +25,9 @@ class GcsManifestReader:
             if self._client is None:
                 self._client = self._client_factory()
             content = self._client.bucket(bucket).blob(name).download_as_bytes()
-        except ManifestReadError:
-            raise
+        except GcsClientError as error:
+            raise ManifestReadError(str(error)) from error
         except Exception as error:  # any client failure becomes a manifest error
-            raise ManifestReadError(
-                f"{location}: cannot read manifest ({_reason(error)})"
-            ) from error
-        try:
-            return parse_manifest(project, content).lineage
-        except ManifestError as error:
-            raise ManifestReadError(f"{location}: {error}") from error
-
-
-def _reason(error: Exception) -> str:
-    code = getattr(error, "code", None)
-    if code == 404:
-        return "not found"
-    if code == 403:
-        return "access denied"
-    return f"{type(error).__name__}: {error}"
+            reason = gcs_error_reason(error, "not found")
+            raise ManifestReadError(f"{location}: cannot read manifest ({reason})") from error
+        return parse_located_manifest(project, location, content)

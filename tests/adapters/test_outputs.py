@@ -6,12 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from dbt_lineage_hub.adapters.edges_csv import EdgesCsvWriter
-from dbt_lineage_hub.adapters.graph_json import GraphJsonWriter
-from dbt_lineage_hub.adapters.graphml import NAMESPACE, GraphMlWriter
+from dbt_lineage_hub.adapters.edges_csv import render_edges_csv
+from dbt_lineage_hub.adapters.graph_json import render_graph_json
+from dbt_lineage_hub.adapters.graphml import NAMESPACE, render_graphml
 from dbt_lineage_hub.adapters.local_manifest_reader import LocalManifestReader
-from dbt_lineage_hub.adapters.report_html import ReportHtmlWriter
-from dbt_lineage_hub.adapters.report_json import ReportJsonWriter
+from dbt_lineage_hub.adapters.report_html import render_html
+from dbt_lineage_hub.adapters.report_json import render_report_json
+from dbt_lineage_hub.adapters.serialization import write_text
 from dbt_lineage_hub.application.ports import ManifestReadError
 from dbt_lineage_hub.domain.ids import ProjectId
 
@@ -48,8 +49,8 @@ def test_local_reader_invalid_manifest(tmp_path: Path) -> None:
 def test_graph_json_content_and_determinism(tmp_path: Path) -> None:
     graph, report = sample()
     first, second = tmp_path / "a" / "graph.json", tmp_path / "b.json"
-    GraphJsonWriter(first).write(graph, report)
-    GraphJsonWriter(second).write(graph, report)
+    write_text(first, render_graph_json(graph, report))
+    write_text(second, render_graph_json(graph, report))
     assert first.read_bytes() == second.read_bytes()
     data = json.loads(first.read_text())
     assert data["format_version"] == 1
@@ -62,7 +63,7 @@ def test_graph_json_content_and_determinism(tmp_path: Path) -> None:
 def test_report_json_has_every_issue_type_and_project_view(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "report.json"
-    ReportJsonWriter(path).write(graph, report)
+    write_text(path, render_report_json(graph, report))
     data = json.loads(path.read_text())
     assert data["manifest_errors"] == [{"project": "broken", "detail": "broken.json: not found"}]
     assert [i["source"] for i in data["unresolved_sources"]] == ["cons:source.cons.raw.nowhere"]
@@ -81,8 +82,8 @@ def test_report_json_has_every_issue_type_and_project_view(tmp_path: Path) -> No
 
 def test_report_json_is_deterministic(tmp_path: Path) -> None:
     graph, report = sample()
-    ReportJsonWriter(tmp_path / "1.json").write(graph, report)
-    ReportJsonWriter(tmp_path / "2.json").write(graph, report)
+    write_text(tmp_path / "1.json", render_report_json(graph, report))
+    write_text(tmp_path / "2.json", render_report_json(graph, report))
     assert (tmp_path / "1.json").read_bytes() == (tmp_path / "2.json").read_bytes()
 
 
@@ -90,7 +91,7 @@ def test_report_json_is_deterministic(tmp_path: Path) -> None:
 def test_edges_csv_one_row_per_consumer_and_consumerless_source(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "edges.csv"
-    EdgesCsvWriter(path).write(graph, report)
+    write_text(path, render_edges_csv(graph, report))
     rows = list(csv.DictReader(path.read_text().splitlines()))
     assert list(rows[0]) == [
         "upstream_project",
@@ -117,7 +118,7 @@ def test_edges_csv_one_row_per_consumer_and_consumerless_source(tmp_path: Path) 
 def test_graphml_can_be_read_back(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "graph.graphml"
-    GraphMlWriter(path).write(graph, report)
+    write_text(path, render_graphml(graph, report))
     root = ET.parse(path).getroot()
     ns = {"g": NAMESPACE}
     keys = {k.get("id") for k in root.findall("g:key", ns)}
@@ -145,7 +146,7 @@ def test_graphml_can_be_read_back(tmp_path: Path) -> None:
 def test_report_html_sections_and_escaping(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "report.html"
-    ReportHtmlWriter(path).write(graph, report)
+    write_text(path, render_html(graph, report))
     html = path.read_text()
     for title in (
         "Summary",
@@ -169,7 +170,7 @@ def test_report_html_sections_and_escaping(tmp_path: Path) -> None:
 def test_report_html_explains_terms(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "report.html"
-    ReportHtmlWriter(path).write(graph, report)
+    write_text(path, render_html(graph, report))
     html = path.read_text()
     assert html.count('<p class="help">') >= 11
     for section in ("Collisions", "Candidates", "Unresolved sources", "Project cycles"):
@@ -177,7 +178,7 @@ def test_report_html_explains_terms(tmp_path: Path) -> None:
     for term in ("exact", "configured", "candidate", "confirmed", "pending"):
         assert f"<dt>{term}</dt>" in html
     second = tmp_path / "second.html"
-    ReportHtmlWriter(second).write(graph, report)
+    write_text(second, render_html(graph, report))
     assert second.read_bytes() == path.read_bytes()
 
 
@@ -185,7 +186,7 @@ def test_report_html_explains_terms(tmp_path: Path) -> None:
 def test_report_html_starts_with_summary_cards_and_section_navigation(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "report.html"
-    ReportHtmlWriter(path).write(graph, report)
+    write_text(path, render_html(graph, report))
     html = path.read_text()
     assert '<meta name="viewport"' in html
     assert '<div class="stat"><b>2</b><span>Match edges</span></div>' in html
@@ -208,7 +209,7 @@ def test_report_html_starts_with_summary_cards_and_section_navigation(tmp_path: 
 def test_report_html_badges_and_empty_columns(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "report.html"
-    ReportHtmlWriter(path).write(graph, report)
+    write_text(path, render_html(graph, report))
     html = path.read_text()
     for term in ("exact", "configured", "confirmed"):
         assert f'<span class="badge {term}">{term}</span>' in html

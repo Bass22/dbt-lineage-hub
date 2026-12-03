@@ -1,13 +1,11 @@
 """graph_view.html writer: cross-project producers and consumers, grouped by dataset."""
 
 import json
-from pathlib import Path
 
-from dbt_lineage_hub.domain.global_lineage import MatchReport
 from dbt_lineage_hub.domain.graph import LineageGraph
 from dbt_lineage_hub.domain.lineage_view import build_lineage_view
 
-from .serialization import FORMAT_VERSION, write_text
+from .serialization import FORMAT_VERSION
 
 _DATA_PLACEHOLDER = "__DATA__"
 
@@ -184,16 +182,25 @@ legendEl.addEventListener("click", e => {
 renderLegend();
 
 // ---- data: producer dataset -> consumer project ----
-const forward = new Map();
-for (const [s, t] of D.edges) (forward.get(s) || forward.set(s, []).get(s)).push(t);
-// resources downstream of a source within `limit` hops (null = unlimited), across projects
-function consumersWithin(start, limit) {
+const N = D.nodes, E = D.edges;
+const up = N.map(() => []), down = N.map(() => []);
+E.forEach((e, i) => { down[e[0]].push(i); up[e[1]].push(i); });
+// breadth-first distances from `start` over the edges `adj[node]`, ending at `E[edge][end]`; limit null = unlimited
+function walk(start, adj, end, limit) {
   const dist = new Map([[start, 0]]), q = [start];
   for (let h = 0; h < q.length; h++) {
     const c = q[h], d = dist.get(c);
     if (limit !== null && d >= limit) continue;
-    for (const n of forward.get(c) || []) if (!dist.has(n)) { dist.set(n, d + 1); q.push(n); }
+    for (const ei of adj[c]) {
+      const n = E[ei][end];
+      if (!dist.has(n)) { dist.set(n, d + 1); q.push(n); }
+    }
   }
+  return dist;
+}
+// resources downstream of a source within `limit` hops (null = unlimited), across projects
+function consumersWithin(start, limit) {
+  const dist = walk(start, down, 1, limit);
   dist.delete(start);
   return [...dist.keys()].sort(byName);
 }
@@ -241,13 +248,13 @@ const labelOf = key => {
 };
 const keyProject = key => key.split("|")[1];
 
-// a row matches a focus key when it lies on that project or dataset
-const rowMatches = (g, r, f) => f === `PP|${g.pp}` || f === g.lk || f === g.rk;
+// a group matches a focus key when it lies on that project or dataset
+const rowMatches = (g, f) => f === `PP|${g.pp}` || f === g.lk || f === g.rk;
 
 const query = () => qEl.value.trim().toLowerCase();
 function visible() {
   const q = query();
-  return G.filter(g => !hidden.has(g.pp) && !hidden.has(g.cp) && (!focusKey || g.rows.some(r => rowMatches(g, r, focusKey))) && (!q || g.text.includes(q)));
+  return G.filter(g => !hidden.has(g.pp) && !hidden.has(g.cp) && (!focusKey || rowMatches(g, focusKey)) && (!q || g.text.includes(q)));
 }
 
 // ---- table ----
@@ -457,9 +464,6 @@ zoomEl.addEventListener("click", e => {
 });
 
 // ---- model lineage ----
-const N = D.nodes, E = D.edges;
-const up = N.map(() => []), down = N.map(() => []);
-E.forEach((e, i) => { down[e[0]].push(i); up[e[1]].push(i); });
 const nameCount = new Map();
 N.forEach(n => nameCount.set(n.n, (nameCount.get(n.n) || 0) + 1));
 const nodeLabel = i => `${N[i].n} (${N[i].p})`;
@@ -470,18 +474,6 @@ let lin = null;
 const LNW = 230, LNH = 42, COLW = 330, LROW = 58;
 const edgeClass = e => e[2] === "declared" ? "e-declared" : e[4] === "pending" ? "e-pending" : e[3] === "configured" ? "e-configured" : "e-exact";
 
-function walk(start, adj, end, limit) {
-  const dist = new Map([[start, 0]]), q = [start];
-  for (let h = 0; h < q.length; h++) {
-    const c = q[h], d = dist.get(c);
-    if (limit !== null && d >= limit) continue;
-    for (const ei of adj[c]) {
-      const n = E[ei][end];
-      if (!dist.has(n)) { dist.set(n, d + 1); q.push(n); }
-    }
-  }
-  return dist;
-}
 function resolveNode(text, loose) {
   const t = text.trim().toLowerCase();
   if (!t) return null;
@@ -502,12 +494,12 @@ function renderLineage() {
   const limit = depthEl.value === "" ? null : +depthEl.value, d = dirEl.value;
   const upD = d === "down" ? new Map([[lin, 0]]) : walk(lin, up, 0, limit);
   const downD = d === "up" ? new Map([[lin, 0]]) : walk(lin, down, 1, limit);
-  const level = new Map();
-  for (const [i, k] of upD) level.set(i, -k);
-  for (const [i, k] of downD) if (!level.has(i) || k <= -level.get(i)) level.set(i, k);
-  for (const i of [...level.keys()]) if (i !== lin && hidden.has(N[i].p)) level.delete(i);
+  const column = new Map();
+  for (const [i, k] of upD) column.set(i, -k);
+  for (const [i, k] of downD) if (!column.has(i) || k <= -column.get(i)) column.set(i, k);
+  for (const i of [...column.keys()]) if (i !== lin && hidden.has(N[i].p)) column.delete(i);
   const cols = new Map();
-  for (const [i, l] of level) (cols.get(l) || cols.set(l, []).get(l)).push(i);
+  for (const [i, l] of column) (cols.get(l) || cols.set(l, []).get(l)).push(i);
   const lv = [...cols.keys()].sort((a, b) => a - b), pos = new Map();
   for (const l of lv) {
     cols.get(l).sort((a, b) => N[a].p.localeCompare(N[b].p) || N[a].n.localeCompare(N[b].n) || N[a].id.localeCompare(N[b].id))
@@ -613,7 +605,7 @@ if (wantedView === "lineage") {
   if (i >= 0) lin = i;
   if (["up", "down"].includes(params.get("dir"))) dirEl.value = params.get("dir");
   if (["1", "2", "3", "4", "5"].includes(params.get("depth"))) depthEl.value = params.get("depth");
-} else if (wanted && (G.some(g => g.rows.some(r => rowMatches(g, r, wanted))) || datasetLinks().some(o => linkHasFocus(o, wanted)))) focusKey = wanted;
+} else if (wanted && (G.some(g => rowMatches(g, wanted)) || datasetLinks().some(o => linkHasFocus(o, wanted)))) focusKey = wanted;
 if (["project", "dataset"].includes(params.get("level"))) level = params.get("level");
 show();
 </script></body></html>
@@ -633,19 +625,17 @@ def render_view(graph: LineageGraph) -> str:
                 "t": view_node.resource_type,
                 "n": view_node.name,
                 "r": view_node.relation,
-                "d": None
-                if node.relation is None
-                else f"{node.relation.database}.{node.relation.schema}",
+                "d": view_node.dataset,
                 "x": view_node.external,
             }
-            for view_node, node in zip(lineage.nodes, graph.nodes, strict=True)
+            for view_node in lineage.nodes
         ],
         "edges": [
             [
                 index[edge.upstream],
                 index[edge.downstream],
                 edge.kind.value,
-                edge.method.value if edge.method else None,
+                edge.method_value,
                 edge.status.value if edge.status else None,
                 edge.reason,
             ]
@@ -654,11 +644,3 @@ def render_view(graph: LineageGraph) -> str:
     }
     payload = json.dumps(document, sort_keys=True, separators=(",", ":")).replace("<", "\\u003c")
     return _TEMPLATE.replace(_DATA_PLACEHOLDER, payload)
-
-
-class GraphViewHtmlWriter:
-    def __init__(self, path: Path) -> None:
-        self._path = path
-
-    def write(self, graph: LineageGraph, report: MatchReport) -> None:
-        write_text(self._path, render_view(graph))

@@ -31,6 +31,7 @@ def build_global_lineage(
     overrides: Iterable[Override] = (),
     *,
     allow_candidate_edge: bool = False,
+    manifest_errors: Iterable[ManifestIssue] = (),
 ) -> tuple[LineageGraph, MatchReport]:
     lineages = tuple(projects)
     ids = [lineage.project for lineage in lineages]
@@ -44,6 +45,7 @@ def build_global_lineage(
     report = MatchReport(
         result.issues,
         build_project_view(ids, result.edges),
+        manifest_errors=tuple(sorted(manifest_errors, key=lambda e: (e.project, e.detail))),
         project_cycles=project_cycles(result.edges),
         node_cycles=node_cycles(graph.edges),
     )

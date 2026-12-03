@@ -35,7 +35,7 @@ Run pytest, ruff and mypy before every commit; all three must be green.
 src/dbt_lineage_hub/
   domain/        # pure Python: nodes, edges, relation keys, matching. No I/O, no third-party import
   application/   # use cases + ports (BuildLineage, ExportLineage)
-  adapters/      # manifest parsing, YAML config, output writers
+  adapters/      # manifest parsing, YAML config, output renderers and writers (adapters/outputs.py: file name -> renderer), shared GCS helpers (adapters/gcs.py)
   entrypoints/   # CLI (wiring only)
 ```
 
@@ -44,7 +44,7 @@ Dependencies point inward only: `domain` ← `application` ← `adapters` / `ent
 ## Working rules
 
 - **TDD**: failing test first, minimal code, refactor. One task = one short PR.
-- Unit tests use in-memory objects; anonymized manifests are for adapter and acceptance tests only.
+- Unit tests use in-memory objects (builders in `tests/builders.py`); anonymized manifests are for adapter and acceptance tests only.
 - Code, comments, file names, commit messages: **English**. Comment only what needs clarification.
 - Output must be **deterministic**: sorted keys and nodes, no timestamps, no random ordering. Tests compare bytes across two runs.
 - Parsing is tolerant (null `depends_on.nodes`, missing `relation_name`, seeds, snapshots) but format errors are explicit. A failing manifest becomes a `manifest_error` issue and other projects are still processed.

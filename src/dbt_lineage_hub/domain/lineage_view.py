@@ -3,7 +3,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
-from .edge import Edge, EdgeKind
+from .edge import Edge
 from .graph import LineageGraph
 from .ids import NodeId, ProjectId
 from .node import ResourceType
@@ -36,6 +36,10 @@ class ViewNode:
     relation: str | None
     external: bool
 
+    @property
+    def dataset(self) -> str | None:
+        return None if self.relation is None else self.relation.rpartition(".")[0]
+
 
 @dataclass(frozen=True, slots=True)
 class LineageView:
@@ -58,16 +62,14 @@ def project_colors(projects: Iterable[ProjectId]) -> dict[ProjectId, str]:
 
 def build_lineage_view(graph: LineageGraph) -> LineageView:
     """Nodes with their display data, and the edges the model lineage view walks."""
-    matched = {edge.downstream for edge in graph.edges if edge.kind is EdgeKind.MATCH}
+    matched = {edge.downstream for edge in graph.edges if edge.is_match}
     nodes = tuple(
         ViewNode(
             node.id,
             node.name,
             node.resource_type.value,
             node.id.project,
-            None
-            if node.relation is None
-            else ".".join((node.relation.database, node.relation.schema, node.relation.identifier)),
+            None if node.relation is None else str(node.relation),
             node.resource_type is ResourceType.SOURCE and node.id not in matched,
         )
         for node in graph.nodes

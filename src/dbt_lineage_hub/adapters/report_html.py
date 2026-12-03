@@ -2,15 +2,13 @@
 
 from collections.abc import Mapping, Sequence
 from html import escape
-from pathlib import Path
 from typing import Any
 
-from dbt_lineage_hub.domain.edge import EdgeKind
 from dbt_lineage_hub.domain.global_lineage import MatchReport
 from dbt_lineage_hub.domain.graph import LineageGraph
 
 from .report_json import build_report_document
-from .serialization import write_text
+from .report_sections import BY_KEY, ISSUE_SECTIONS
 
 _STYLE = """
 :root{--bg:#f5f6f8;--card:#fff;--line:#e2e5ea;--text:#1c2330;--muted:#5b6472;--accent:#2f5bd8}
@@ -78,30 +76,6 @@ nav a{border:1px solid var(--line);background:var(--card)}}
 section{break-inside:avoid}}
 """
 
-# Sections in display order (also the order of the navigation).
-_TITLES = {
-    "summary": "Summary",
-    "manifest_errors": "Manifest errors",
-    "project_cycles": "Project cycles",
-    "node_cycles": "Node cycles",
-    "unresolved_sources": "Unresolved sources",
-    "collisions": "Collisions",
-    "candidates": "Candidates",
-    "same_project": "Same-project sources",
-    "invalid_overrides": "Invalid overrides",
-    "match_edges": "Match edges",
-    "project_view": "Project view",
-}
-
-# What a non-empty section calls for: a fix ("err") or a review ("warn"); others are informational.
-_SEVERITY = {
-    "manifest_errors": "err",
-    "invalid_overrides": "err",
-    "project_cycles": "warn",
-    "node_cycles": "warn",
-    "collisions": "warn",
-    "candidates": "warn",
-}
 _STATUS_LABELS = (("err", "to fix"), ("warn", "to review"))
 
 _TOTALS = (
@@ -112,24 +86,6 @@ _TOTALS = (
     ("match_edges", "Match edges"),
 )
 _LINK_SECTIONS = ("match_edges", "project_view")
-
-_HELP = {
-    "summary": "Totals of this build: projects, nodes, links and issues per category.",
-    "manifest_errors": "Manifests that could not be read; other projects are still processed.",
-    "project_cycles": "Projects depending on each other through confirmed cross-project links.",
-    "node_cycles": "Groups of nodes depending on each other (declared and confirmed links).",
-    "unresolved_sources": "Sources with no producer in any project: external or missing project.",
-    "collisions": "Sources matching several producers; no link until an override picks one.",
-    "candidates": (
-        "Unique match on database and table name only (e.g. different schema); not exact."
-    ),
-    "same_project": "Sources reading their own project's relation; not linked, to avoid cycles.",
-    "invalid_overrides": "Overrides pointing to an unknown source, project or producer; ignored.",
-    "match_edges": "Cross-project links between a producer and a source, and how each was made.",
-    "project_view": (
-        "Per project: direct and indirect (dashed) producers and consumers, and pending links."
-    ),
-}
 
 _GLOSSARY = (
     ("exact", "The full rendered relation (database, schema, table) is identical."),
@@ -164,7 +120,7 @@ def _tone(key: str, entries: int) -> str:
     """CSS class of a counter: muted when zero, colored when the section calls for an action."""
     if entries == 0:
         return " zero"
-    return f" {_SEVERITY[key]}" if key in _SEVERITY else ""
+    return f" {BY_KEY[key].severity}" if BY_KEY[key].severity else ""
 
 
 def _count(key: str, entries: int) -> str:
@@ -187,8 +143,8 @@ def _table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
 def _section(key: str, content: str, entries: int | None = None) -> str:
     count = "" if entries is None else _count(key, entries)
     return (
-        f'<section id="{key}">{count}<h2>{escape(_TITLES[key])}</h2>'
-        f'<p class="help">{escape(_HELP[key])}</p>{content}</section>'
+        f'<section id="{key}">{count}<h2>{escape(BY_KEY[key].title)}</h2>'
+        f'<p class="help">{escape(BY_KEY[key].help)}</p>{content}</section>'
     )
 
 
@@ -207,18 +163,12 @@ def _tables(graph: LineageGraph, doc: Mapping[str, Any]) -> dict[str, tuple[str,
         "project_cycles": (("Members",), [(_chips(cycle),) for cycle in doc["project_cycles"]]),
         "node_cycles": (("Members",), [(_codes(cycle),) for cycle in doc["node_cycles"]]),
     }
-    for key in (
-        "unresolved_sources",
-        "collisions",
-        "candidates",
-        "same_project",
-        "invalid_overrides",
-    ):
-        rows[key] = (
+    for section in ISSUE_SECTIONS:
+        rows[section.key] = (
             ("Source", "Producers", "Detail"),
             [
                 (_codes([i["source"]]), _codes(i["producers"]), escape(i["detail"]))
-                for i in doc[key]
+                for i in doc[section.key]
             ],
         )
     rows["match_edges"] = (
@@ -232,7 +182,7 @@ def _tables(graph: LineageGraph, doc: Mapping[str, Any]) -> dict[str, tuple[str,
                 escape(e.reason or ""),
             )
             for e in graph.edges
-            if e.kind is EdgeKind.MATCH
+            if e.is_match
         ],
     )
     rows["project_view"] = (
@@ -257,7 +207,7 @@ def _summary(counters: Mapping[str, Any], counts: Mapping[str, int]) -> str:
     )
     issues = "".join(
         f'<a class="stat{_tone(key, entries)}" href="#{key}"><b>{entries}</b>'
-        f"<span>{escape(_TITLES[key])}</span></a>"
+        f"<span>{escape(BY_KEY[key].title)}</span></a>"
         for key, entries in counts.items()
         if key not in _LINK_SECTIONS
     )
@@ -267,7 +217,7 @@ def _summary(counters: Mapping[str, Any], counts: Mapping[str, int]) -> str:
 def _status(counts: Mapping[str, int]) -> str:
     badges = []
     for severity, label in _STATUS_LABELS:
-        total = sum(n for key, n in counts.items() if _SEVERITY.get(key) == severity)
+        total = sum(n for key, n in counts.items() if BY_KEY[key].severity == severity)
         if total:
             badges.append(f'<span class="badge {severity}">{total} {label}</span>')
     return "".join(badges) or '<span class="badge ok">Nothing to fix or review</span>'
@@ -275,7 +225,7 @@ def _status(counts: Mapping[str, int]) -> str:
 
 def _navigation(counts: Mapping[str, int]) -> str:
     links = "".join(
-        f'<a href="#{key}">{escape(_TITLES[key])}{_count(key, entries)}</a>'
+        f'<a href="#{key}">{escape(BY_KEY[key].title)}{_count(key, entries)}</a>'
         for key, entries in counts.items()
     )
     return (
@@ -298,11 +248,3 @@ def render_html(graph: LineageGraph, report: MatchReport) -> str:
         f'<div class="layout">{_navigation(counts)}'
         f"<main>{''.join(sections)}{_glossary()}</main></div></body></html>\n"
     )
-
-
-class ReportHtmlWriter:
-    def __init__(self, path: Path) -> None:
-        self._path = path
-
-    def write(self, graph: LineageGraph, report: MatchReport) -> None:
-        write_text(self._path, render_html(graph, report))

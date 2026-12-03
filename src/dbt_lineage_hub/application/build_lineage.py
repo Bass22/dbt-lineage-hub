@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from ..domain.global_lineage import ManifestIssue, build_global_lineage
 from ..domain.ids import ProjectId
@@ -34,11 +34,9 @@ class BuildLineage:
                 failures.append(ManifestIssue(source.project, str(error)))
 
         graph, report = build_global_lineage(
-            lineages, request.overrides, allow_candidate_edge=request.allow_candidate_edge
+            lineages,
+            request.overrides,
+            allow_candidate_edge=request.allow_candidate_edge,
+            manifest_errors=failures,
         )
-        report = replace(report, manifest_errors=tuple(sorted(failures, key=_failure_key)))
         return LineageResult(graph, report)
-
-
-def _failure_key(issue: ManifestIssue) -> tuple[ProjectId, str]:
-    return (issue.project, issue.detail)

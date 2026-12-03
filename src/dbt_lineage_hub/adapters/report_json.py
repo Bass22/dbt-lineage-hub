@@ -2,26 +2,17 @@
 
 import json
 from collections import Counter
-from pathlib import Path
 from typing import Any
 
-from dbt_lineage_hub.domain.edge import EdgeKind
 from dbt_lineage_hub.domain.global_lineage import MatchReport
 from dbt_lineage_hub.domain.graph import LineageGraph
 from dbt_lineage_hub.domain.ids import ProjectId
-from dbt_lineage_hub.domain.matching import IssueKind, MatchIssue
+from dbt_lineage_hub.domain.matching import MatchIssue
 from dbt_lineage_hub.domain.node import ResourceType
 from dbt_lineage_hub.domain.project_view import ProjectLinks
 
-from .serialization import FORMAT_VERSION, write_text
-
-_SECTIONS = {
-    "unresolved_sources": IssueKind.EXTERNAL,
-    "collisions": IssueKind.AMBIGUOUS,
-    "candidates": IssueKind.CANDIDATE,
-    "same_project": IssueKind.SAME_PROJECT,
-    "invalid_overrides": IssueKind.INVALID_OVERRIDE,
-}
+from .report_sections import ISSUE_SECTIONS
+from .serialization import FORMAT_VERSION
 
 
 def build_report_document(graph: LineageGraph, report: MatchReport) -> dict[str, Any]:
@@ -32,13 +23,13 @@ def build_report_document(graph: LineageGraph, report: MatchReport) -> dict[str,
             for error in report.manifest_errors
         ],
     }
-    for section, kind in _SECTIONS.items():
-        document[section] = [_issue(i) for i in report.issues if i.kind is kind]
+    for section in ISSUE_SECTIONS:
+        document[section.key] = [_issue(i) for i in report.issues if i.kind is section.issue_kind]
 
     document["project_cycles"] = [[p.value for p in cycle] for cycle in report.project_cycles]
     document["node_cycles"] = [[str(n) for n in cycle] for cycle in report.node_cycles]
 
-    match_edges = [e for e in graph.edges if e.kind is EdgeKind.MATCH]
+    match_edges = [e for e in graph.edges if e.is_match]
     methods = Counter(str(e.method) for e in match_edges)
     statuses = Counter(str(e.status) for e in match_edges)
     document["counters"] = {
@@ -52,7 +43,7 @@ def build_report_document(graph: LineageGraph, report: MatchReport) -> dict[str,
         "manifest_errors": len(report.manifest_errors),
         "project_cycles": len(report.project_cycles),
         "node_cycles": len(report.node_cycles),
-        **{section: len(document[section]) for section in _SECTIONS},
+        **{section.key: len(document[section.key]) for section in ISSUE_SECTIONS},
     }
     document["project_view"] = {
         project.value: _links(links) for project, links in sorted(report.project_view.items())
@@ -83,10 +74,6 @@ def _links(links: ProjectLinks) -> dict[str, list[str]]:
     }
 
 
-class ReportJsonWriter:
-    def __init__(self, path: Path) -> None:
-        self._path = path
-
-    def write(self, graph: LineageGraph, report: MatchReport) -> None:
-        document = build_report_document(graph, report)
-        write_text(self._path, json.dumps(document, indent=2, sort_keys=True) + "\n")
+def render_report_json(graph: LineageGraph, report: MatchReport) -> str:
+    document = build_report_document(graph, report)
+    return json.dumps(document, indent=2, sort_keys=True) + "\n"

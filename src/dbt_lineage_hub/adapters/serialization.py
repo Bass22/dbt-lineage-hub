@@ -36,7 +36,7 @@ def edge_dict(edge: Edge) -> dict[str, Any]:
         "upstream": node_id_dict(edge.upstream),
         "downstream": node_id_dict(edge.downstream),
         "kind": edge.kind.value,
-        "method": edge.method.value if edge.method else None,
+        "method": edge.method_value,
         "status": edge.status.value if edge.status else None,
         "reason": edge.reason,
     }

@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from .edge import Edge, EdgeKind, MatchStatus
+from .edge import Edge
 from .ids import ProjectId
 
 
@@ -35,10 +35,10 @@ def build_project_view(
     pending_down: dict[ProjectId, set[ProjectId]] = {}
     pending_up: dict[ProjectId, set[ProjectId]] = {}
     for edge in edges:
-        if edge.kind is not EdgeKind.MATCH or edge.upstream.project == edge.downstream.project:
+        if not edge.is_match or edge.upstream.project == edge.downstream.project:
             continue
         producer, consumer = edge.upstream.project, edge.downstream.project
-        if edge.status is MatchStatus.PENDING:
+        if edge.is_pending:
             pending_down.setdefault(producer, set()).add(consumer)
             pending_up.setdefault(consumer, set()).add(producer)
         else:

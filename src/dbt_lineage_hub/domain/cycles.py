@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from typing import Any, Protocol
 
-from .edge import Edge, EdgeKind, MatchStatus
+from .edge import Edge
 from .ids import NodeId, ProjectId
 
 
@@ -66,19 +66,20 @@ def find_cycles[T: Sortable](edges: Iterable[tuple[T, T]]) -> tuple[tuple[T, ...
     return tuple(sorted(components))
 
 
-def _confirmed(edges: Iterable[Edge]) -> list[Edge]:
-    return [e for e in edges if e.status is not MatchStatus.PENDING]
+def _not_pending(edges: Iterable[Edge]) -> list[Edge]:
+    """Declared edges (no status) and confirmed matches."""
+    return [e for e in edges if not e.is_pending]
 
 
 def project_cycles(edges: Iterable[Edge]) -> tuple[tuple[ProjectId, ...], ...]:
     """Projects that depend on each other through confirmed cross-project match edges."""
     return find_cycles(
         (e.upstream.project, e.downstream.project)
-        for e in _confirmed(edges)
-        if e.kind is EdgeKind.MATCH and e.upstream.project != e.downstream.project
+        for e in _not_pending(edges)
+        if e.is_match and e.upstream.project != e.downstream.project
     )
 
 
 def node_cycles(edges: Iterable[Edge]) -> tuple[tuple[NodeId, ...], ...]:
     """Nodes in a cycle, over declared and confirmed match edges."""
-    return find_cycles((e.upstream, e.downstream) for e in _confirmed(edges))
+    return find_cycles((e.upstream, e.downstream) for e in _not_pending(edges))

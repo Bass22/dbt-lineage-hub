@@ -7,24 +7,20 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TextIO
 
-from dbt_lineage_hub.adapters.edges_csv import EdgesCsvWriter
-from dbt_lineage_hub.adapters.gcs_manifest_reader import (
+from dbt_lineage_hub.adapters.gcs import (
     GCS_SCHEME,
-    GcsManifestReader,
     default_client_factory,
+    split_gcs_destination,
 )
-from dbt_lineage_hub.adapters.gcs_output_writer import GcsOutputWriter, split_gcs_destination
-from dbt_lineage_hub.adapters.graph_json import GraphJsonWriter
-from dbt_lineage_hub.adapters.graph_view_html import GraphViewHtmlWriter
-from dbt_lineage_hub.adapters.graphml import GraphMlWriter
+from dbt_lineage_hub.adapters.gcs_manifest_reader import GcsManifestReader
+from dbt_lineage_hub.adapters.gcs_output_writer import GcsOutputWriter
 from dbt_lineage_hub.adapters.local_manifest_reader import LocalManifestReader
-from dbt_lineage_hub.adapters.report_html import ReportHtmlWriter
-from dbt_lineage_hub.adapters.report_json import ReportJsonWriter
+from dbt_lineage_hub.adapters.outputs import LocalOutputWriter
 from dbt_lineage_hub.adapters.routing_manifest_reader import RoutingManifestReader
 from dbt_lineage_hub.adapters.yaml_config import ConfigError, LineageConfig, load_config
 from dbt_lineage_hub.application.build_lineage import BuildLineage, BuildRequest, ProjectSource
 from dbt_lineage_hub.application.export_lineage import ExportLineage
-from dbt_lineage_hub.application.ports import LineageResult, LineageWriter, OutputWriteError
+from dbt_lineage_hub.application.ports import LineageResult, OutputWriteError
 from dbt_lineage_hub.domain.ids import NodeId, ProjectId
 from dbt_lineage_hub.domain.matching import Override
 
@@ -59,9 +55,9 @@ def main(
     )
     result = BuildLineage(reader).execute(_request(config))
     export = ExportLineage(
-        [GcsOutputWriter(out, _local_writers, gcs_client_factory)]
+        [GcsOutputWriter(out, gcs_client_factory)]
         if out.startswith(GCS_SCHEME)
-        else _local_writers(Path(out))
+        else [LocalOutputWriter(Path(out))]
     )
     try:
         export.execute(result)
@@ -72,17 +68,6 @@ def main(
 
     _print_summary(result, err)
     return EXIT_MANIFEST_FAILED if result.report.manifest_errors else EXIT_OK
-
-
-def _local_writers(out: Path) -> list[LineageWriter]:
-    return [
-        GraphJsonWriter(out / "graph.json"),
-        ReportJsonWriter(out / "report.json"),
-        EdgesCsvWriter(out / "edges.csv"),
-        GraphMlWriter(out / "graph.graphml"),
-        ReportHtmlWriter(out / "report.html"),
-        GraphViewHtmlWriter(out / "graph_view.html"),
-    ]
 
 
 def _parser() -> argparse.ArgumentParser:

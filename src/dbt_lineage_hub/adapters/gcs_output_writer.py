@@ -1,15 +1,21 @@
 """LineageWriter publishing the outputs to Google Cloud Storage (`gs://bucket[/prefix]`)."""
 
-import tempfile
-from collections.abc import Callable, Iterable
-from pathlib import Path
+from collections.abc import Callable, Mapping
+from pathlib import PurePosixPath
 from typing import Any
 
-from dbt_lineage_hub.application.ports import LineageWriter, ManifestReadError, OutputWriteError
+from dbt_lineage_hub.application.ports import OutputWriteError
 from dbt_lineage_hub.domain.global_lineage import MatchReport
 from dbt_lineage_hub.domain.graph import LineageGraph
 
-from .gcs_manifest_reader import GCS_SCHEME, default_client_factory
+from .gcs import (
+    GCS_SCHEME,
+    GcsClientError,
+    default_client_factory,
+    gcs_error_reason,
+    split_gcs_destination,
+)
+from .outputs import RENDERERS, Renderer, render_outputs
 
 CONTENT_TYPES = {
     ".json": "application/json",
@@ -20,27 +26,18 @@ CONTENT_TYPES = {
 DEFAULT_CONTENT_TYPE = "application/octet-stream"
 
 
-def split_gcs_destination(uri: str) -> tuple[str, str] | None:
-    """Returns (bucket, prefix) for gs://bucket[/prefix], None when the bucket is missing."""
-    bucket, _, prefix = uri.removeprefix(GCS_SCHEME).partition("/")
-    return (bucket, prefix.strip("/")) if bucket else None
-
-
 class GcsOutputWriter:
-    """Renders with the local writers into a temporary directory, then uploads every file.
-
-    Nothing is uploaded when rendering fails.
-    """
+    """Renders every output, then uploads them: nothing is uploaded when rendering fails."""
 
     def __init__(
         self,
         destination: str,
-        local_writers: Callable[[Path], Iterable[LineageWriter]],
         client_factory: Callable[[], Any] = default_client_factory,
+        renderers: Mapping[str, Renderer] = RENDERERS,
     ) -> None:
         self._destination = destination
-        self._local_writers = local_writers
         self._client_factory = client_factory
+        self._renderers = renderers
 
     def write(self, graph: LineageGraph, report: MatchReport) -> None:
         parts = split_gcs_destination(self._destination)
@@ -49,34 +46,20 @@ class GcsOutputWriter:
                 f"{self._destination}: invalid GCS URI (expected gs://bucket[/prefix])"
             )
         bucket, prefix = parts
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for writer in self._local_writers(root):
-                writer.write(graph, report)
-            self._upload(root, bucket, prefix)
-
-    def _upload(self, root: Path, bucket: str, prefix: str) -> None:
+        outputs = render_outputs(graph, report, self._renderers)
         try:
             client = self._client_factory()
-        except ManifestReadError as error:
+        except GcsClientError as error:
             raise OutputWriteError(str(error)) from error
-        for path in sorted(root.iterdir()):
-            name = f"{prefix}/{path.name}" if prefix else path.name
-            content_type = CONTENT_TYPES.get(path.suffix, DEFAULT_CONTENT_TYPE)
+        for file_name, content in outputs.items():
+            name = f"{prefix}/{file_name}" if prefix else file_name
+            content_type = CONTENT_TYPES.get(PurePosixPath(file_name).suffix, DEFAULT_CONTENT_TYPE)
             try:
                 client.bucket(bucket).blob(name).upload_from_string(
-                    path.read_bytes(), content_type=content_type
+                    content.encode("utf-8"), content_type=content_type
                 )
             except Exception as error:  # any client failure becomes an output error
+                reason = gcs_error_reason(error, "bucket not found")
                 raise OutputWriteError(
-                    f"{GCS_SCHEME}{bucket}/{name}: cannot write output ({_reason(error)})"
+                    f"{GCS_SCHEME}{bucket}/{name}: cannot write output ({reason})"
                 ) from error
-
-
-def _reason(error: Exception) -> str:
-    code = getattr(error, "code", None)
-    if code == 403:
-        return "access denied"
-    if code == 404:
-        return "bucket not found"
-    return f"{type(error).__name__}: {error}"

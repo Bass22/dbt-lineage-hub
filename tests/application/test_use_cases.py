@@ -2,47 +2,23 @@ import pytest
 
 from dbt_lineage_hub.application.build_lineage import BuildLineage, BuildRequest, ProjectSource
 from dbt_lineage_hub.application.export_lineage import ExportLineage
-from dbt_lineage_hub.domain.edge import Edge, EdgeKind, MatchMethod
-from dbt_lineage_hub.domain.ids import NodeId, ProjectId
+from dbt_lineage_hub.domain.edge import EdgeKind, MatchMethod
+from dbt_lineage_hub.domain.ids import ProjectId
 from dbt_lineage_hub.domain.lineage import ProjectLineage
 from dbt_lineage_hub.domain.matching import IssueKind
-from dbt_lineage_hub.domain.node import Node, ResourceType
-from dbt_lineage_hub.domain.relation import RelationKey
+from dbt_lineage_hub.domain.node import ResourceType
+from tests.builders import declared, model, source
 
 from .fakes import InMemoryManifestReader, RecordingWriter, empty_result
 
 
-def nid(project: str, unique_id: str) -> NodeId:
-    return NodeId(ProjectId(project), unique_id)
-
-
 def producer_project() -> ProjectLineage:
-    node = Node(
-        nid("prod", "model.prod.orders"),
-        ResourceType.MODEL,
-        "orders",
-        RelationKey("db", "sch", "orders"),
-        "table",
-    )
-    return ProjectLineage(ProjectId("prod"), [node], [])
+    return ProjectLineage(ProjectId("prod"), [model("prod", "orders")], [])
 
 
 def consumer_project() -> ProjectLineage:
-    src = Node(
-        nid("cons", "source.cons.raw.orders"),
-        ResourceType.SOURCE,
-        "orders",
-        RelationKey("db", "sch", "orders"),
-    )
-    model = Node(
-        nid("cons", "model.cons.report"),
-        ResourceType.MODEL,
-        "report",
-        RelationKey("db", "out", "report"),
-        "table",
-    )
-    edge = Edge(src.id, model.id, EdgeKind.DECLARED)
-    return ProjectLineage(ProjectId("cons"), [src, model], [edge])
+    src, report = source("cons", "orders"), model("cons", "report", schema="out")
+    return ProjectLineage(ProjectId("cons"), [src, report], [declared(src, report)])
 
 
 def request() -> BuildRequest:

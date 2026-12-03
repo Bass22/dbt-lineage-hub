@@ -127,7 +127,7 @@ Clean Architecture, kept pragmatic. The domain depends on no cloud provider, no 
 src/dbt_lineage_hub/
   domain/        # nodes, edges, relation keys, matching rules
   application/   # use cases and ports
-  adapters/      # dbt manifest parsing, YAML config, output writers
+  adapters/      # dbt manifest parsing, YAML config, output renderers and writers
   entrypoints/   # CLI
 ```
 

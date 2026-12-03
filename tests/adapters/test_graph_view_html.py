@@ -3,11 +3,13 @@ import re
 from pathlib import Path
 from typing import Any
 
-from dbt_lineage_hub.adapters.graph_view_html import GraphViewHtmlWriter
+from dbt_lineage_hub.adapters.graph_view_html import render_view
+from dbt_lineage_hub.adapters.serialization import write_text
 from dbt_lineage_hub.domain.graph import LineageGraph
 from dbt_lineage_hub.domain.node import Node, ResourceType
+from tests.builders import nid
 
-from .sample import nid, sample
+from .sample import sample
 
 
 def _embedded(html: str) -> dict[str, Any]:
@@ -18,10 +20,10 @@ def _embedded(html: str) -> dict[str, Any]:
 
 
 def test_graph_view_embeds_graph_and_is_self_contained(tmp_path: Path) -> None:
-    graph, report = sample()
+    graph, _ = sample()
     path = tmp_path / "sub" / "graph_view.html"
 
-    GraphViewHtmlWriter(path).write(graph, report)
+    write_text(path, render_view(graph))
 
     html = path.read_text(encoding="utf-8")
     data = _embedded(html)
@@ -35,10 +37,10 @@ def test_graph_view_embeds_graph_and_is_self_contained(tmp_path: Path) -> None:
 
 
 def test_graph_view_offers_project_and_dataset_levels_only(tmp_path: Path) -> None:
-    graph, report = sample()
+    graph, _ = sample()
     path = tmp_path / "graph_view.html"
 
-    GraphViewHtmlWriter(path).write(graph, report)
+    write_text(path, render_view(graph))
 
     html = path.read_text(encoding="utf-8")
     assert re.search(r'<select id="level"[^>]*>.*?value="project" selected.*?</select>', html, re.S)
@@ -49,10 +51,10 @@ def test_graph_view_offers_project_and_dataset_levels_only(tmp_path: Path) -> No
 
 
 def test_graph_view_offers_consumer_depth_selector(tmp_path: Path) -> None:
-    graph, report = sample()
+    graph, _ = sample()
     path = tmp_path / "graph_view.html"
 
-    GraphViewHtmlWriter(path).write(graph, report)
+    write_text(path, render_view(graph))
 
     html = path.read_text(encoding="utf-8")
     select = re.search(r'<select id="cdepth"[^>]*>(.*?)</select>', html, re.S)
@@ -62,10 +64,10 @@ def test_graph_view_offers_consumer_depth_selector(tmp_path: Path) -> None:
 
 
 def test_graph_view_legend_toggle_filters_table_and_graph(tmp_path: Path) -> None:
-    graph, report = sample()
+    graph, _ = sample()
     path = tmp_path / "graph_view.html"
 
-    GraphViewHtmlWriter(path).write(graph, report)
+    write_text(path, render_view(graph))
 
     html = path.read_text(encoding="utf-8")
     assert "!hidden.has(g.pp) && !hidden.has(g.cp)" in html
@@ -75,10 +77,10 @@ def test_graph_view_legend_toggle_filters_table_and_graph(tmp_path: Path) -> Non
 
 # T66
 def test_graph_view_layout_has_zoom_controls_hint_and_legend_buttons(tmp_path: Path) -> None:
-    graph, report = sample()
+    graph, _ = sample()
     path = tmp_path / "graph_view.html"
 
-    GraphViewHtmlWriter(path).write(graph, report)
+    write_text(path, render_view(graph))
 
     html = path.read_text(encoding="utf-8")
     assert '<meta name="viewport"' in html
@@ -97,10 +99,10 @@ def test_graph_view_layout_has_zoom_controls_hint_and_legend_buttons(tmp_path: P
 
 
 def test_graph_view_embeds_intra_project_dependencies(tmp_path: Path) -> None:
-    graph, report = sample()
+    graph, _ = sample()
     path = tmp_path / "graph_view.html"
 
-    GraphViewHtmlWriter(path).write(graph, report)
+    write_text(path, render_view(graph))
 
     data = _embedded(path.read_text(encoding="utf-8"))
     nodes = data["nodes"]
@@ -111,10 +113,10 @@ def test_graph_view_embeds_intra_project_dependencies(tmp_path: Path) -> None:
 
 
 def test_graph_view_embeds_lineage_data(tmp_path: Path) -> None:
-    graph, report = sample()
+    graph, _ = sample()
     path = tmp_path / "graph_view.html"
 
-    GraphViewHtmlWriter(path).write(graph, report)
+    write_text(path, render_view(graph))
 
     data = _embedded(path.read_text(encoding="utf-8"))
     assert sorted(data["colors"]) == ["cons", "other", "prod"]
@@ -126,14 +128,14 @@ def test_graph_view_embeds_lineage_data(tmp_path: Path) -> None:
 
 
 def test_graph_view_is_deterministic_and_escapes_script_end(tmp_path: Path) -> None:
-    graph, report = sample()
+    graph, _ = sample()
     first, second = tmp_path / "a.html", tmp_path / "b.html"
-    GraphViewHtmlWriter(first).write(graph, report)
-    GraphViewHtmlWriter(second).write(graph, report)
+    write_text(first, render_view(graph))
+    write_text(second, render_view(graph))
     assert first.read_bytes() == second.read_bytes()
 
     node = Node(nid("p", "model.p.x"), ResourceType.MODEL, "</script><b>", None, "table")
-    GraphViewHtmlWriter(first).write(LineageGraph([node], []), report)
+    write_text(first, render_view(LineageGraph([node], [])))
     html = first.read_text(encoding="utf-8")
     assert html.count("</script>") == 2
     assert _embedded(html)["nodes"][0]["n"] == "</script><b>"

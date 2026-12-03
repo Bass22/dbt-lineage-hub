@@ -1,22 +1,11 @@
 from dbt_lineage_hub.domain.cycles import find_cycles, node_cycles, project_cycles
-from dbt_lineage_hub.domain.edge import Edge, EdgeKind, MatchMethod, MatchStatus
+from dbt_lineage_hub.domain.edge import Edge, MatchStatus
 from dbt_lineage_hub.domain.global_lineage import build_global_lineage
-from dbt_lineage_hub.domain.ids import NodeId, ProjectId
+from dbt_lineage_hub.domain.ids import ProjectId
 from dbt_lineage_hub.domain.lineage import ProjectLineage
 from dbt_lineage_hub.domain.node import Node, ResourceType
 from dbt_lineage_hub.domain.relation import RelationKey
-
-
-def nid(project: str, unique_id: str) -> NodeId:
-    return NodeId(ProjectId(project), unique_id)
-
-
-def declared(up: NodeId, down: NodeId) -> Edge:
-    return Edge(up, down, EdgeKind.DECLARED)
-
-
-def match(up: NodeId, down: NodeId, status: MatchStatus = MatchStatus.CONFIRMED) -> Edge:
-    return Edge(up, down, EdgeKind.MATCH, MatchMethod.EXACT, status)
+from tests.builders import declared, match, nid
 
 
 def test_find_cycles_none_in_a_dag() -> None:

@@ -22,6 +22,13 @@ class RelationKey:
     def partial_key(self) -> tuple[str, str]:
         return (self.database, self.identifier)
 
+    @property
+    def dataset(self) -> str:
+        return f"{self.database}.{self.schema}"
+
+    def __str__(self) -> str:
+        return f"{self.database}.{self.schema}.{self.identifier}"
+
     @classmethod
     def parse(cls, relation_name: str) -> Self:
         segments = relation_name.translate(str.maketrans("", "", _QUOTES)).split(".")

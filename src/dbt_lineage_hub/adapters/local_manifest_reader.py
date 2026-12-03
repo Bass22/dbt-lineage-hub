@@ -6,7 +6,7 @@ from dbt_lineage_hub.application.ports import ManifestReadError
 from dbt_lineage_hub.domain.ids import ProjectId
 from dbt_lineage_hub.domain.lineage import ProjectLineage
 
-from .dbt_manifest import ManifestError, parse_manifest
+from .manifest_parsing import parse_located_manifest
 
 
 class LocalManifestReader:
@@ -23,7 +23,4 @@ class LocalManifestReader:
             raise ManifestReadError(
                 f"{location}: cannot read manifest ({error.strerror})"
             ) from error
-        try:
-            return parse_manifest(project, content).lineage
-        except ManifestError as error:
-            raise ManifestReadError(f"{location}: {error}") from error
+        return parse_located_manifest(project, location, content)

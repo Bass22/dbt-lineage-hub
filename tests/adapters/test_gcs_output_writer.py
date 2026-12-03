@@ -1,69 +1,43 @@
-from collections.abc import Callable
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from dbt_lineage_hub.adapters.gcs_output_writer import GcsOutputWriter, split_gcs_destination
-from dbt_lineage_hub.adapters.graph_json import GraphJsonWriter
-from dbt_lineage_hub.application.ports import LineageWriter, ManifestReadError, OutputWriteError
+from dbt_lineage_hub.adapters.gcs import GcsClientError, split_gcs_destination
+from dbt_lineage_hub.adapters.gcs_output_writer import GcsOutputWriter
+from dbt_lineage_hub.adapters.outputs import RENDERERS, LocalOutputWriter, Renderer
+from dbt_lineage_hub.application.ports import OutputWriteError
 from dbt_lineage_hub.domain.global_lineage import MatchReport
 from dbt_lineage_hub.domain.graph import LineageGraph
 
+from .gcs_fakes import FakeClient, FakeError
 from .sample import sample
 
 NAMES = ["edges.csv", "graph.json", "graph_view.html", "graph.graphml"]
 
 
-class FileWriter:
-    def __init__(self, path: Path) -> None:
-        self._path = path
+def _renderer(name: str) -> Renderer:
+    def render(graph: LineageGraph, report: MatchReport) -> str:
+        return f"{name}:{len(graph.nodes)}"
 
-    def write(self, graph: LineageGraph, report: MatchReport) -> None:
-        self._path.write_bytes(f"{self._path.name}:{len(graph.nodes)}".encode())
-
-
-class FailingWriter:
-    def write(self, graph: LineageGraph, report: MatchReport) -> None:
-        raise RuntimeError("render failed")
+    return render
 
 
-def local_writers(out: Path) -> list[LineageWriter]:
-    return [FileWriter(out / name) for name in NAMES]
+def _failing(graph: LineageGraph, report: MatchReport) -> str:
+    raise RuntimeError("render failed")
 
 
-class FakeBlob:
-    def __init__(self, client: "FakeClient", bucket: str, name: str) -> None:
-        self._client, self._bucket, self._name = client, bucket, name
-
-    def upload_from_string(self, data: bytes, content_type: str) -> None:
-        if self._client.failure is not None:
-            raise self._client.failure
-        self._client.uploads.append((self._bucket, self._name, data, content_type))
-
-
-class FakeClient:
-    def __init__(self, failure: Exception | None = None) -> None:
-        self.failure = failure
-        self.uploads: list[tuple[str, str, bytes, str]] = []
-
-    def bucket(self, name: str) -> Any:
-        client = self
-
-        class Bucket:
-            def blob(self, obj: str) -> FakeBlob:
-                return FakeBlob(client, name, obj)
-
-        return Bucket()
+FAKE_RENDERERS: dict[str, Renderer] = {name: _renderer(name) for name in NAMES}
 
 
 def write(
     destination: str,
     client: FakeClient,
-    writers: Callable[[Path], list[LineageWriter]] = local_writers,
+    renderers: Mapping[str, Renderer] = FAKE_RENDERERS,
 ) -> None:
     graph, report = sample()
-    GcsOutputWriter(destination, writers, lambda: client).write(graph, report)
+    GcsOutputWriter(destination, lambda: client, renderers).write(graph, report)
 
 
 @pytest.mark.parametrize(
@@ -113,11 +87,8 @@ def _count() -> bytes:
 def test_rendering_failure_uploads_nothing() -> None:
     client = FakeClient()
 
-    def writers(out: Path) -> list[LineageWriter]:
-        return [*local_writers(out), FailingWriter()]
-
     with pytest.raises(RuntimeError, match="render failed"):
-        write("gs://bkt", client, writers)
+        write("gs://bkt", client, {**FAKE_RENDERERS, "zzz.json": _failing})
     assert client.uploads == []
 
 
@@ -125,7 +96,8 @@ def test_rendering_failure_uploads_nothing() -> None:
     ("failure", "message"),
     [
         (ConnectionError("down"), "ConnectionError: down"),
-        (type("Forbidden", (Exception,), {"code": 403})("no"), "access denied"),
+        (FakeError(403), "access denied"),
+        (FakeError(404), "bucket not found"),
     ],
 )
 def test_upload_failure_is_an_output_error(failure: Exception, message: str) -> None:
@@ -135,10 +107,10 @@ def test_upload_failure_is_an_output_error(failure: Exception, message: str) -> 
 
 def test_client_creation_failure_is_an_output_error() -> None:
     def factory() -> Any:
-        raise ManifestReadError("google-cloud-storage is not installed")
+        raise GcsClientError("google-cloud-storage is not installed")
 
     graph, report = sample()
-    writer = GcsOutputWriter("gs://bkt", local_writers, factory)
+    writer = GcsOutputWriter("gs://bkt", factory, FAKE_RENDERERS)
     with pytest.raises(OutputWriteError, match="not installed"):
         writer.write(graph, report)
 
@@ -148,13 +120,23 @@ def test_invalid_destination_is_an_output_error() -> None:
         write("gs://", FakeClient())
 
 
-def test_output_matches_the_local_writers(tmp_path: Path) -> None:
+def test_gcs_and_local_outputs_are_the_same_bytes(tmp_path: Path) -> None:
     graph, report = sample()
-    GraphJsonWriter(tmp_path / "graph.json").write(graph, report)
+    LocalOutputWriter(tmp_path).write(graph, report)
     client = FakeClient()
 
-    def writers(out: Path) -> list[LineageWriter]:
-        return [GraphJsonWriter(out / "graph.json")]
+    GcsOutputWriter("gs://bkt", lambda: client).write(graph, report)
 
-    GcsOutputWriter("gs://bkt", writers, lambda: client).write(graph, report)
-    assert [u[2] for u in client.uploads] == [(tmp_path / "graph.json").read_bytes()]
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(RENDERERS)
+    assert {name: data for _, name, data, _ in client.uploads} == {
+        p.name: p.read_bytes() for p in tmp_path.iterdir()
+    }
+
+
+def test_local_writer_renders_everything_before_writing(tmp_path: Path) -> None:
+    graph, report = sample()
+    writer = LocalOutputWriter(tmp_path / "out", {**FAKE_RENDERERS, "zzz.json": _failing})
+
+    with pytest.raises(RuntimeError, match="render failed"):
+        writer.write(graph, report)
+    assert not (tmp_path / "out").exists()

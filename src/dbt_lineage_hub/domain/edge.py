@@ -38,6 +38,18 @@ class Edge:
             raise ValueError(f"A match edge requires method and status, got {match_fields}")
 
     @property
+    def is_match(self) -> bool:
+        return self.kind is EdgeKind.MATCH
+
+    @property
+    def is_pending(self) -> bool:
+        return self.status is MatchStatus.PENDING
+
+    @property
+    def method_value(self) -> str | None:
+        return self.method.value if self.method else None
+
+    @property
     def sort_key(self) -> tuple[NodeId, NodeId, str, str, str, str]:
         return (
             self.upstream,

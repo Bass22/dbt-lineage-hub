@@ -9,29 +9,7 @@ from dbt_lineage_hub.domain.node import Node, ResourceType
 from dbt_lineage_hub.domain.producer_index import ProducerIndex
 from dbt_lineage_hub.domain.project_view import build_project_view
 from dbt_lineage_hub.domain.relation import RelationKey
-
-
-def nid(project: str, unique_id: str) -> NodeId:
-    return NodeId(ProjectId(project), unique_id)
-
-
-def model(project: str, name: str, schema: str = "s", db: str = "d", **kw: str) -> Node:
-    return Node(
-        nid(project, f"model.{project}.{name}"),
-        ResourceType.MODEL,
-        name,
-        RelationKey(db, schema, name),
-        kw.get("materialized", "table"),
-    )
-
-
-def source(project: str, name: str, schema: str = "s", db: str = "d") -> Node:
-    return Node(
-        nid(project, f"source.{project}.x.{name}"),
-        ResourceType.SOURCE,
-        name,
-        RelationKey(db, schema, name),
-    )
+from tests.builders import match, model, nid, source
 
 
 def kinds(nodes: list[Node], allow_candidate_edge: bool = False) -> list[tuple[IssueKind, NodeId]]:
@@ -46,9 +24,9 @@ def test_index_excludes_ephemeral_sources_and_keeps_all_producers() -> None:
     m1, m2 = model("a", "t"), model("b", "t")
     index = ProducerIndex([eph, src, m1, m2])
 
-    assert index.by_relation(RelationKey("d", "s", "e")) == ()
-    assert index.by_relation(RelationKey("d", "s", "t")) == (m1, m2)
-    assert index.by_partial_key(("d", "t")) == (m1, m2)
+    assert index.by_relation(RelationKey("db", "sch", "e")) == ()
+    assert index.by_relation(RelationKey("db", "sch", "t")) == (m1, m2)
+    assert index.by_partial_key(("db", "t")) == (m1, m2)
 
 
 # T12
@@ -147,11 +125,11 @@ def test_override_to_same_project_producer_is_rejected() -> None:
 @pytest.mark.parametrize(
     "override",
     [
-        Override(nid("b", "source.b.x.nope"), nid("a", "model.a.t"), "r"),
-        Override(nid("b", "source.b.x.t"), nid("a", "model.a.nope"), "r"),
-        Override(nid("b", "source.b.x.t"), nid("zzz", "model.zzz.t"), "r"),
-        Override(nid("zzz", "source.zzz.x.t"), nid("a", "model.a.t"), "r"),
-        Override(nid("b", "source.b.x.t"), nid("a", "model.a.e"), "r"),
+        Override(nid("b", "source.b.raw.nope"), nid("a", "model.a.t"), "r"),
+        Override(nid("b", "source.b.raw.t"), nid("a", "model.a.nope"), "r"),
+        Override(nid("b", "source.b.raw.t"), nid("zzz", "model.zzz.t"), "r"),
+        Override(nid("zzz", "source.zzz.raw.t"), nid("a", "model.a.t"), "r"),
+        Override(nid("b", "source.b.raw.t"), nid("a", "model.a.e"), "r"),
     ],
 )
 def test_invalid_overrides_yield_issue_without_edge_or_crash(override: Override) -> None:
@@ -164,8 +142,12 @@ def test_invalid_overrides_yield_issue_without_edge_or_crash(override: Override)
 
 # T19
 def test_external_source_is_kept_and_same_source_name_stays_distinct() -> None:
-    s1 = Node(nid("a", "source.a.raw.t1"), ResourceType.SOURCE, "t1", RelationKey("d", "s", "t1"))
-    s2 = Node(nid("a", "source.a.raw.t2"), ResourceType.SOURCE, "t2", RelationKey("d", "s", "t2"))
+    s1 = Node(
+        nid("a", "source.a.raw.t1"), ResourceType.SOURCE, "t1", RelationKey("db", "sch", "t1")
+    )
+    s2 = Node(
+        nid("a", "source.a.raw.t2"), ResourceType.SOURCE, "t2", RelationKey("db", "sch", "t2")
+    )
     graph, report = build_global_lineage([ProjectLineage(ProjectId("a"), [s1, s2], [])])
 
     assert graph.nodes == (s1, s2)
@@ -173,14 +155,15 @@ def test_external_source_is_kept_and_same_source_name_stays_distinct() -> None:
 
 
 # T20
-def match(up: str, down: str, status: MatchStatus = MatchStatus.CONFIRMED) -> Edge:
-    return Edge(nid(up, "m"), nid(down, "s"), EdgeKind.MATCH, MatchMethod.EXACT, status, "r")
-
-
 def test_project_view_direct_indirect_and_pending() -> None:
     a, b, c, d = (ProjectId(x) for x in "abcd")
     view = build_project_view(
-        [a, b, c, d], [match("a", "b"), match("b", "c"), match("c", "d", MatchStatus.PENDING)]
+        [a, b, c, d],
+        [
+            match(nid("a", "m"), nid("b", "s")),
+            match(nid("b", "m"), nid("c", "s")),
+            match(nid("c", "m"), nid("d", "s"), MatchStatus.PENDING),
+        ],
     )
 
     assert view[a].consumers == {b}
@@ -212,8 +195,8 @@ def test_build_global_lineage_chain_and_order_independence() -> None:
     assert graph == reversed_graph
     assert report == reversed_report
     pairs = {(e.upstream.unique_id, e.downstream.unique_id) for e in graph.edges}
-    assert ("model.a.t", "source.b.x.t") in pairs
-    assert ("source.b.x.t", "model.b.c") in pairs
+    assert ("model.a.t", "source.b.raw.t") in pairs
+    assert ("source.b.raw.t", "model.b.c") in pairs
     assert ("model.a.base", "model.a.t") in pairs
     assert report.project_view[ProjectId("a")].consumers == {ProjectId("b")}
 

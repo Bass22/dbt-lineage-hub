@@ -1,11 +1,14 @@
 from collections.abc import Iterable, Mapping
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from enum import StrEnum
 
 from .edge import Edge, EdgeKind, MatchMethod, MatchStatus
-from .ids import NodeId
+from .ids import NodeId, ProjectId
 from .node import Node, ResourceType
 from .producer_index import ProducerIndex
+
+_CANDIDATE_REASON = "same database and table, different schema"
 
 
 class IssueKind(StrEnum):
@@ -81,19 +84,14 @@ def match_source(
         )
     if candidates:
         producer = candidates[0]
-        issue = MatchIssue(
-            IssueKind.CANDIDATE,
-            source.id,
-            (producer.id,),
-            "same database and table, different schema",
-        )
+        issue = MatchIssue(IssueKind.CANDIDATE, source.id, (producer.id,), _CANDIDATE_REASON)
         if allow_candidate_edge:
             edge = _match_edge(
                 producer.id,
                 source.id,
                 MatchMethod.CANDIDATE,
                 MatchStatus.PENDING,
-                "same database and table, different schema",
+                _CANDIDATE_REASON,
             )
             return MatchResult(edges=(edge,), issues=(issue,))
         return MatchResult(issues=(issue,))
@@ -101,7 +99,9 @@ def match_source(
     return MatchResult(issues=(MatchIssue(IssueKind.EXTERNAL, source.id),))
 
 
-def apply_override(override: Override, nodes: Mapping[NodeId, Node]) -> MatchResult:
+def apply_override(
+    override: Override, nodes: Mapping[NodeId, Node], known_projects: AbstractSet[ProjectId]
+) -> MatchResult:
     """Validates an override; a valid one yields a configured/confirmed edge."""
 
     def invalid(detail: str) -> MatchResult:
@@ -110,7 +110,6 @@ def apply_override(override: Override, nodes: Mapping[NodeId, Node]) -> MatchRes
         )
         return MatchResult(issues=(issue,))
 
-    known_projects = {node_id.project for node_id in nodes}
     for role, node_id in (("source", override.source), ("producer", override.producer)):
         if node_id.project not in known_projects:
             return invalid(f"unknown {role} project {node_id.project}")
@@ -139,9 +138,10 @@ def match_sources(
     edges: list[Edge] = []
     issues: list[MatchIssue] = []
     overridden: set[NodeId] = set()
+    known_projects = {node_id.project for node_id in all_nodes}
 
     for override in overrides:
-        result = apply_override(override, all_nodes)
+        result = apply_override(override, all_nodes, known_projects)
         edges.extend(result.edges)
         issues.extend(result.issues)
         if result.edges:

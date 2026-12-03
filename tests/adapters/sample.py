@@ -1,38 +1,9 @@
-from dbt_lineage_hub.domain.edge import Edge, EdgeKind
 from dbt_lineage_hub.domain.global_lineage import ManifestIssue, MatchReport, build_global_lineage
 from dbt_lineage_hub.domain.graph import LineageGraph
-from dbt_lineage_hub.domain.ids import NodeId, ProjectId
+from dbt_lineage_hub.domain.ids import ProjectId
 from dbt_lineage_hub.domain.lineage import ProjectLineage
 from dbt_lineage_hub.domain.matching import Override
-from dbt_lineage_hub.domain.node import Node, ResourceType
-from dbt_lineage_hub.domain.relation import RelationKey
-
-
-def nid(project: str, unique_id: str) -> NodeId:
-    return NodeId(ProjectId(project), unique_id)
-
-
-def model(project: str, name: str, schema: str = "sch") -> Node:
-    return Node(
-        nid(project, f"model.{project}.{name}"),
-        ResourceType.MODEL,
-        name,
-        RelationKey("db", schema, name),
-        "table",
-    )
-
-
-def source(project: str, name: str, schema: str = "sch") -> Node:
-    return Node(
-        nid(project, f"source.{project}.raw.{name}"),
-        ResourceType.SOURCE,
-        name,
-        RelationKey("db", schema, name),
-    )
-
-
-def declared(upstream: Node, downstream: Node) -> Edge:
-    return Edge(upstream.id, downstream.id, EdgeKind.DECLARED)
+from tests.builders import declared, model, source
 
 
 def sample() -> tuple[LineageGraph, MatchReport]:
@@ -70,10 +41,8 @@ def sample() -> tuple[LineageGraph, MatchReport]:
         Override(source("cons", "manual").id, model("prod", "manual").id, "validated by <owner>"),
         Override(source("cons", "ghost").id, model("prod", "orders").id, "bad"),
     ]
-    graph, report = build_global_lineage([cons, prod, other], overrides)
-    report = MatchReport(
-        report.issues,
-        report.project_view,
-        (ManifestIssue(ProjectId("broken"), "broken.json: not found"),),
+    return build_global_lineage(
+        [cons, prod, other],
+        overrides,
+        manifest_errors=[ManifestIssue(ProjectId("broken"), "broken.json: not found")],
     )
-    return graph, report

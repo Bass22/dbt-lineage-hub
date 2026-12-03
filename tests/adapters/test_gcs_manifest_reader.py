@@ -3,11 +3,14 @@ from typing import Any
 
 import pytest
 
+from dbt_lineage_hub.adapters.gcs import GcsClientError
 from dbt_lineage_hub.adapters.gcs_manifest_reader import GcsManifestReader
 from dbt_lineage_hub.adapters.routing_manifest_reader import RoutingManifestReader
 from dbt_lineage_hub.application.ports import ManifestReadError
 from dbt_lineage_hub.domain.ids import NodeId, ProjectId
 from dbt_lineage_hub.domain.lineage import ProjectLineage
+
+from .gcs_fakes import FakeClient, FakeError
 
 PROJECT = ProjectId("p")
 MANIFEST = json.dumps(
@@ -26,40 +29,8 @@ MANIFEST = json.dumps(
 ).encode()
 
 
-class FakeError(Exception):
-    def __init__(self, code: int | None) -> None:
-        super().__init__("boom")
-        self.code = code
-
-
-class FakeBlob:
-    def __init__(self, outcome: bytes | Exception) -> None:
-        self._outcome = outcome
-
-    def download_as_bytes(self) -> bytes:
-        if isinstance(self._outcome, Exception):
-            raise self._outcome
-        return self._outcome
-
-
-class FakeClient:
-    def __init__(self, outcome: bytes | Exception = MANIFEST) -> None:
-        self.outcome = outcome
-        self.requests: list[tuple[str, str]] = []
-
-    def bucket(self, name: str) -> Any:
-        client = self
-
-        class Bucket:
-            def blob(self, obj: str) -> FakeBlob:
-                client.requests.append((name, obj))
-                return FakeBlob(client.outcome)
-
-        return Bucket()
-
-
 def test_reads_and_parses_manifest() -> None:
-    client = FakeClient()
+    client = FakeClient(MANIFEST)
     lineage = GcsManifestReader(lambda: client).read(PROJECT, "gs://bkt/dbt/p/manifest.json")
     assert client.requests == [("bkt", "dbt/p/manifest.json")]
     assert [n.id for n in lineage.nodes] == [NodeId(PROJECT, "model.p.m")]
@@ -69,7 +40,7 @@ def test_client_created_once() -> None:
     created: list[FakeClient] = []
 
     def factory() -> FakeClient:
-        created.append(FakeClient())
+        created.append(FakeClient(MANIFEST))
         return created[-1]
 
     reader = GcsManifestReader(factory)
@@ -95,7 +66,7 @@ def test_read_errors(outcome: bytes | Exception, message: str) -> None:
 
 def test_client_creation_failure_is_a_read_error() -> None:
     def factory() -> Any:
-        raise ManifestReadError("google-cloud-storage is not installed")
+        raise GcsClientError("google-cloud-storage is not installed")
 
     with pytest.raises(ManifestReadError, match="not installed"):
         GcsManifestReader(factory).read(PROJECT, "gs://b/o.json")

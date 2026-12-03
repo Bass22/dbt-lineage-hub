@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -16,11 +17,11 @@ class ProjectLineage:
         node_tuple = tuple(nodes)
         edge_tuple = tuple(edges)
 
-        ids = [node.id for node in node_tuple]
-        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        counts = Counter(node.id for node in node_tuple)
+        duplicates = sorted(i for i, count in counts.items() if count > 1)
         if duplicates:
             raise ValueError(f"Duplicate node ids in project {project}: {duplicates}")
-        known = set(ids)
+        known = set(counts)
         for edge in edge_tuple:
             for endpoint in (edge.upstream, edge.downstream):
                 if endpoint not in known:
