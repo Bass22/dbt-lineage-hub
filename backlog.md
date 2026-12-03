@@ -156,6 +156,10 @@ projects:
 - [x] **T62 — Consumer depth selector.** Table and project-level Graph followed only the direct consumers of a matched source; a selector (direct, 2–5, unlimited; `cdepth` in the URL hash) now follows downstream edges across projects. Docs: SPEC §7. *Tests*: selector present, off by default beyond direct, existing view tests green.
 - [x] **T63 — Legend project toggles in Table / Graph.** The legend toggle only affected the Model lineage view; it now also hides rows and links (table, project and dataset levels) involving a hidden project. Docs: SPEC §7. *Tests*: hidden-project filtering present in the template, existing view tests green.
 
+## M15 — Agent skills
+
+- [x] **T64 — QA and refactor skills.** `.github/skills/qa-recette/SKILL.md` (acceptance checklist on anonymized fixtures: build, exit codes, byte-identical output, tolerance to failing manifests, candidates without edge, self-contained `graph_view.html`) and `.github/skills/refactor/SKILL.md` (behavior-preserving cleanup limited to the code touched by the task). Both short, on demand, built on pytest/ruff/mypy and `tests/architecture/`. Docs: AGENTS.md section "Agent skills". *Done when*: both skills exist and are referenced in AGENTS.md.
+
 ---
 
 ## V2 — to be scoped later
