@@ -91,7 +91,8 @@ def _print_summary(result: LineageResult, err: TextIO) -> None:
     report = result.report
     print(
         f"{len(result.graph.nodes)} nodes, {len(result.graph.edges)} edges, "
-        f"{len(report.issues)} match issues, {len(report.manifest_errors)} manifest errors",
+        f"{len(report.issues)} match issues, {len(report.manifest_errors)} manifest errors, "
+        f"{len(report.project_cycles)} project cycles, {len(report.node_cycles)} node cycles",
         file=err,
     )
     for kind, count in sorted(Counter(str(issue.kind) for issue in report.issues).items()):

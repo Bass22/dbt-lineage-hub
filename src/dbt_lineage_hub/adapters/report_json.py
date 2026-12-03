@@ -35,6 +35,9 @@ def build_report_document(graph: LineageGraph, report: MatchReport) -> dict[str,
     for section, kind in _SECTIONS.items():
         document[section] = [_issue(i) for i in report.issues if i.kind is kind]
 
+    document["project_cycles"] = [[p.value for p in cycle] for cycle in report.project_cycles]
+    document["node_cycles"] = [[str(n) for n in cycle] for cycle in report.node_cycles]
+
     match_edges = [e for e in graph.edges if e.kind is EdgeKind.MATCH]
     methods = Counter(str(e.method) for e in match_edges)
     statuses = Counter(str(e.status) for e in match_edges)
@@ -47,6 +50,8 @@ def build_report_document(graph: LineageGraph, report: MatchReport) -> dict[str,
         "match_methods": dict(sorted(methods.items())),
         "match_statuses": dict(sorted(statuses.items())),
         "manifest_errors": len(report.manifest_errors),
+        "project_cycles": len(report.project_cycles),
+        "node_cycles": len(report.node_cycles),
         **{section: len(document[section]) for section in _SECTIONS},
     }
     document["project_view"] = {

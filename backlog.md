@@ -143,6 +143,14 @@ projects:
 - [x] **T58 — Packaging.** Optional extra `gcs = ["google-cloud-storage"]` in `pyproject.toml`, `uv lock`, mypy override for the untyped imports if needed. *Tests*: architecture guard stays green (no cloud import in `domain` / `application`).
 - [x] **T59 — Docs after.** README (config example, extra installation, ADC authentication), AGENTS.md if needed; mark T53–T58 `[x]`. *Done when*: `pytest`, `ruff check`, `ruff format --check` and `mypy` are green; output still byte-identical across two runs.
 
+## M12 — Cycle detection
+
+- [x] **T60 — Report dependency cycles.** Pure function (strongly connected components, iterative) applied to projects (confirmed cross-project match edges) and to nodes (declared + confirmed match edges). `MatchReport.project_cycles` / `node_cycles`, `report.json` sections + counters, `report.html` section, CLI summary line. *Tests*: no cycle, project cycle, node cycle, pending edge ignored, self-loop ignored for projects, deterministic order.
+
+## M13 — Self-explanatory report
+
+- [x] **T61 — Explain terms in `report.html`.** One-sentence help text under each section title and a glossary of the link vocabulary (`exact`, `configured`, `candidate`, `confirmed`, `pending`). Section titles unchanged, text static (deterministic), no external resource. README gets a "The report" section. *Tests*: every section has a help text, glossary lists all five terms, existing `test_report_html_sections_and_escaping` green, byte-identical across two runs.
+
 ---
 
 ## V2 — to be scoped later

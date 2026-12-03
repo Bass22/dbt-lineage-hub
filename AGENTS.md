@@ -51,7 +51,7 @@ Dependencies point inward only: `domain` ← `application` ← `adapters` / `ent
 - Node identity is `(project, dbt unique_id)`; `project` comes from the config.
 - Exact matches use the full rendered relation. **No unvalidated fallback** on `database + table name`: it is a candidate, listed in the report, no edge unless `allow_unique_database_table_candidate: true` (then `method=candidate`, `status=pending`).
 - Overrides (`method=configured`, `status=confirmed`) take precedence over everything.
-- A source is never linked to a producer of its own project (no cycles).
+- A source is never linked to a producer of its own project (no cycles). Remaining cross-project cycles are reported (`project_cycles`, `node_cycles`), never removed.
 - Keep existing `source()` declarations: no migration to `ref()` / dbt-loom, no manifest merge, no warehouse access.
 - Core stays cloud-agnostic: no cloud SDK in `domain` or `application`.
 

@@ -73,6 +73,8 @@ Sources with no producer stay visible as external sources.
 
 A source pointing to a relation of its **own** project is not linked to its producer. Such sources often read tables that the same project updates, for instance in incremental models; linking them would create cycles or suggest a wrong lineage.
 
+Cycles can still appear across projects (A reads B, B reads A). They are **detected and reported**, never removed: `report.json` lists `project_cycles` (groups of projects that depend on each other through confirmed cross-project match edges) and `node_cycles` (groups of nodes in a cycle, over declared and confirmed match edges). Pending candidate edges are ignored. Each cycle is a sorted list of members; cycles are sorted too.
+
 Projects are identified by the central configuration, not by the dbt package name.
 
 ## 4. YAML configuration
@@ -136,9 +138,9 @@ For each run:
 - `graph.json`: nodes, edges and matching metadata;
 - `edges.csv`: tabular export of cross-project links;
 - `graph.graphml`: export for visualization tools;
-- `report.html`: static, self-contained summary;
+- `report.html`: static, self-contained summary; each section starts with a one-sentence explanation, and a glossary at the top defines the link vocabulary (`exact`, `configured`, `candidate`, `confirmed`, `pending`);
 - `graph_view.html`: self-contained interactive view of cross-project links, with a dataset-level Table/Graph view and a model lineage view (see below);
-- `report.json`: parsing errors, unresolved sources, collisions, candidates, and a **project-level view** (producer projects and consumer projects of each project).
+- `report.json`: parsing errors, unresolved sources, collisions, candidates, project and node cycles, and a **project-level view** (producer projects and consumer projects of each project).
 
 Each matching edge exposes the upstream project, the producer, the downstream source, the consumer if any, the matching method and the validation status.
 

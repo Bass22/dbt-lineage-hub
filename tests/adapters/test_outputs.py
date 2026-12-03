@@ -73,6 +73,9 @@ def test_report_json_has_every_issue_type_and_project_view(tmp_path: Path) -> No
     assert data["counters"]["collisions"] == 1
     assert data["project_view"]["cons"]["producers"] == ["prod"]
     assert data["project_view"]["prod"]["consumers"] == ["cons"]
+    assert data["project_cycles"] == []
+    assert data["node_cycles"] == []
+    assert data["counters"]["project_cycles"] == 0
 
 
 def test_report_json_is_deterministic(tmp_path: Path) -> None:
@@ -159,3 +162,19 @@ def test_report_html_sections_and_escaping(tmp_path: Path) -> None:
     assert "http://" not in html.replace("http://www.w3.org", "")
     assert "https://" not in html
     assert "<script" not in html
+
+
+# T61
+def test_report_html_explains_terms(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "report.html"
+    ReportHtmlWriter(path).write(graph, report)
+    html = path.read_text()
+    assert html.count('<p class="help">') >= 11
+    for section in ("Collisions", "Candidates", "Unresolved sources", "Project cycles"):
+        assert f'<h2>{section}</h2><p class="help">' in html
+    for term in ("exact", "configured", "candidate", "confirmed", "pending"):
+        assert f"<dt>{term}</dt>" in html
+    second = tmp_path / "second.html"
+    ReportHtmlWriter(second).write(graph, report)
+    assert second.read_bytes() == path.read_bytes()

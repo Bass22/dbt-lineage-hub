@@ -1,8 +1,9 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from .cycles import node_cycles, project_cycles
 from .graph import LineageGraph
-from .ids import ProjectId
+from .ids import NodeId, ProjectId
 from .lineage import ProjectLineage
 from .matching import MatchIssue, Override, match_sources
 from .project_view import ProjectLinks, build_project_view
@@ -21,6 +22,8 @@ class MatchReport:
     issues: tuple[MatchIssue, ...]
     project_view: dict[ProjectId, ProjectLinks]
     manifest_errors: tuple[ManifestIssue, ...] = ()
+    project_cycles: tuple[tuple[ProjectId, ...], ...] = ()
+    node_cycles: tuple[tuple[NodeId, ...], ...] = ()
 
 
 def build_global_lineage(
@@ -38,5 +41,10 @@ def build_global_lineage(
     result = match_sources(nodes, overrides, allow_candidate_edge=allow_candidate_edge)
     declared = [edge for lineage in lineages for edge in lineage.edges]
     graph = LineageGraph(nodes, [*declared, *result.edges])
-    report = MatchReport(result.issues, build_project_view(ids, result.edges))
+    report = MatchReport(
+        result.issues,
+        build_project_view(ids, result.edges),
+        project_cycles=project_cycles(result.edges),
+        node_cycles=node_cycles(graph.edges),
+    )
     return graph, report
