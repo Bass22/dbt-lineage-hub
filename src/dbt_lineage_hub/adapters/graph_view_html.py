@@ -12,81 +12,129 @@ from .serialization import FORMAT_VERSION, write_text
 _DATA_PLACEHOLDER = "__DATA__"
 
 _TEMPLATE = """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>dbt lineage - cross-project links</title>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dbt lineage - cross-project links</title>
 <style>
-html,body{margin:0;height:100%;font-family:system-ui,sans-serif;font-size:13px;color:#222}
-body{display:flex;flex-direction:column}
-#bar{flex:none;display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:8px 12px;
-background:#f3f4f6;border-bottom:1px solid #d1d5db}
-#bar label{cursor:pointer;white-space:nowrap}
-#legend span{margin-right:10px;white-space:nowrap}
-.chip{display:inline-block;width:10px;height:10px;margin-right:4px;border-radius:2px}
-#focus{border:1px solid #dc2626;background:#fef2f2;color:#991b1b;border-radius:10px;
-padding:2px 8px;cursor:pointer;font-size:12px}
-#stats{margin-left:auto;color:#555}
+:root{--panel:#fff;--soft:#f3f4f7;--line:#e2e5ea;--text:#1c2330;--muted:#5b6472;--accent:#2f5bd8;--dep:#8b93a1;--ok:#16a34a;--cfg:#7c3aed;--warn:#d97706}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text);background:var(--panel)}
 .off{display:none!important}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#bar{flex:none;position:relative;z-index:2;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(16,24,40,.06)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:46px;padding:8px 14px}
+.row+.row{min-height:38px;padding:6px 14px;border-top:1px solid var(--line);background:#fafbfc}
+.brand{margin-right:4px;font-size:14px;white-space:nowrap}
+.brand span{color:var(--muted);font-weight:400}
+.seg{display:inline-flex;padding:2px;border-radius:8px;background:#e9ecf1}
+.seg label{position:relative}
+.seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg span{display:block;padding:4px 12px;border-radius:6px;color:var(--muted);white-space:nowrap;transition:background .15s,color .15s,box-shadow .15s}
+.seg input:checked+span{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(16,24,40,.18)}
+.seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
+input[type=search],select{height:30px;padding:0 8px;border:1px solid #ccd2db;border-radius:6px;background:var(--panel);color:inherit;font:inherit;transition:border-color .15s,box-shadow .15s}
+input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,91,216,.18)}
+#q,#mq{flex:1 1 200px;min-width:150px;max-width:340px}
+#lctl{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:8px 10px}
+#stats{margin-left:auto;color:var(--muted);white-space:nowrap}
+#legend{display:flex;flex-wrap:wrap;gap:6px}
+#legend button{display:inline-flex;align-items:center;height:24px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:inherit;font:inherit;font-size:12px;cursor:pointer;transition:opacity .15s,background .15s}
+#legend button:hover{background:var(--soft)}
+#legend button.hid{opacity:.45;text-decoration:line-through}
+.chip{display:inline-block;flex:none;width:10px;height:10px;margin-right:6px;border-radius:3px}
+#elegend{display:flex;flex-wrap:wrap;gap:4px 14px;padding-left:12px;border-left:1px solid var(--line);color:var(--muted);font-size:12px}
+#elegend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+#elegend i{width:22px;border-top:3px solid}
+#elegend i.e-pending{border-top-style:dashed}
+#focus{height:24px;margin-left:auto;padding:0 10px;border:0;border-radius:999px;background:var(--text);color:#fff;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+#stage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
 #table{flex:1;min-height:0;overflow:auto}
 table{border-collapse:collapse;width:100%}
-th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #e5e7eb;vertical-align:top}
-th{position:sticky;top:0;background:#e5e7eb;cursor:pointer;white-space:nowrap;user-select:none}
-td.num{text-align:right}
-tr.grp{cursor:pointer}
-tr.grp:hover{background:#f3f4f6}
-tr.grp.open{background:#eef2ff}
-tr.detail>td{padding:0 0 8px 34px;background:#fafafa}
-tr.detail table{width:auto;min-width:60%}
-tr.detail th{position:static;background:#f3f4f6;cursor:default}
-td.rel{color:#555;font-size:12px}
-a.f{color:#1d4ed8;cursor:pointer}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;z-index:1;background:var(--soft);box-shadow:inset 0 -1px var(--line);color:var(--muted);font-size:12px;white-space:nowrap;cursor:pointer;user-select:none;transition:color .15s}
+th:hover{color:var(--text)}
+.num{width:1%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.grp{cursor:pointer;transition:background .12s}
+tr.grp:hover{background:#f6f8fb}
+tr.grp.open{background:#eef3ff}
+tr.grp.open>td{border-bottom-color:transparent}
+.car{display:inline-block;width:16px;color:var(--muted);font-size:15px;line-height:1;text-align:center;transition:transform .15s}
+.car::before{content:"\\203A"}
+.open .car{transform:rotate(90deg)}
+tr.detail>td{padding:2px 14px 14px 38px;background:#eef3ff}
+tr.detail.new>td{animation:fade .2s ease-out}
+@keyframes fade{from{opacity:0}}
+tr.detail table{width:auto;min-width:60%;border:1px solid var(--line);border-radius:8px;border-collapse:separate;border-spacing:0;background:var(--panel)}
+tr.detail th{position:static;background:none;box-shadow:none;cursor:default}
+tr.detail th:hover{color:var(--muted)}
+tr.detail tr:last-child>td{border-bottom:0}
+.rel{color:var(--muted);font-size:12px}
+a.f{color:var(--accent);cursor:pointer}
 a.f:hover{text-decoration:underline}
-.pending{color:#b45309}
-svg{flex:1;min-height:0;width:100%;display:block;cursor:grab;background:#fff}
+.badge{display:inline-block;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;line-height:18px;white-space:nowrap}
+.b-exact{background:#e6f5ea;color:#166534}
+.b-configured{background:#f0e9fd;color:#5b21b6}
+.b-candidate,.b-pending{background:#fdf1dc;color:#8a4b08}
+svg{flex:1;min-height:0;width:100%;display:block;background:var(--panel);cursor:grab;touch-action:none;user-select:none}
 svg.drag{cursor:grabbing}
-.node{cursor:pointer}
-.node rect{fill-opacity:.2;stroke-width:1.4}
-.node.focus rect{stroke:#dc2626!important;stroke-width:3;fill-opacity:.45}
-.node text{font-size:12px;pointer-events:none}
-.edge{fill:none;stroke:#16a34a;opacity:.75}
-.edge.pending{stroke:#f59e0b;stroke-dasharray:6 4}
-.lbl{font-size:11px;fill:#065f46;paint-order:stroke;stroke:#fff;stroke-width:3px}
-.dim{opacity:.1!important}
-#legend span{cursor:pointer}
-#legend span.hid{opacity:.35;text-decoration:line-through}
-#lctl{display:flex;gap:8px;align-items:center}
-#elegend{color:#555;font-size:12px}
-#elegend i{display:inline-block;width:22px;height:0;border-top:3px solid;margin:0 3px 3px 8px;vertical-align:middle}
-.lnode{cursor:pointer}
-.lnode rect{fill-opacity:.2;stroke-width:1.4}
-.lnode.ext rect{stroke-dasharray:4 3}
-.lnode.focus rect{stroke:#dc2626!important;stroke-width:3;fill-opacity:.45}
-.lnode text{pointer-events:none;font-size:12px}
-.lnode .sub{font-size:10px;fill:#555}
-.ledge{fill:none;stroke-width:1.6;opacity:.8}
-.e-declared{stroke:#6b7280}
-.e-exact{stroke:#16a34a;stroke-width:2.4}
-.e-configured{stroke:#7c3aed;stroke-width:2.4}
-.e-pending{stroke:#f59e0b;stroke-width:2.4;stroke-dasharray:6 4}
-.empty{fill:#6b7280;font-size:14px}
+#vp.anim{transition:transform .25s ease}
+.node,.lnode{cursor:pointer;transition:opacity .15s}
+.bg{fill:var(--panel)}
+.box{fill-opacity:.16;stroke-width:1.4;transition:fill-opacity .15s}
+.node:hover .box,.lnode:hover .box{fill-opacity:.3}
+.ext .box{stroke-dasharray:4 3}
+.focus .box{stroke:var(--text)!important;stroke-width:2.6;fill-opacity:.36}
+.node text,.lnode text{font-size:12px;fill:var(--text);pointer-events:none}
+.lnode .sub{font-size:10px;fill:var(--muted)}
+.edge{fill:none;stroke:var(--ok);opacity:.7;transition:opacity .15s}
+.edge.pending{stroke:var(--warn);stroke-dasharray:6 4}
+.lbl{font-size:11px;font-weight:600;fill:#14532d;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;pointer-events:none;transition:opacity .15s}
+.ledge{fill:none;stroke-width:1.5;opacity:.75;transition:opacity .15s}
+.e-declared{stroke:var(--dep);color:var(--dep)}
+.e-exact{stroke:var(--ok);color:var(--ok);stroke-width:2.2}
+.e-configured{stroke:var(--cfg);color:var(--cfg);stroke-width:2.2}
+.e-pending{stroke:var(--warn);color:var(--warn);stroke-width:2.2;stroke-dasharray:6 4}
+.dim{opacity:.12!important}
+#zoom{position:absolute;right:14px;bottom:14px;display:flex;overflow:hidden;border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:0 2px 8px rgba(16,24,40,.1)}
+#zoom button{min-width:32px;height:30px;padding:0 10px;border:0;background:none;color:inherit;font:inherit;cursor:pointer;transition:background .15s}
+#zoom button+button{border-left:1px solid var(--line)}
+#zoom button:hover{background:var(--soft)}
+#zoom button:focus-visible{outline-offset:-2px}
+#hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;color:var(--muted);font-size:14px;text-align:center;pointer-events:none}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
-<div id="bar">
-<strong>dbt lineage - cross-project</strong>
-<label><input type="radio" name="view" value="table" checked> Table</label>
-<label><input type="radio" name="view" value="graph"> Graph</label>
-<label><input type="radio" name="view" value="lineage"> Model lineage</label>
-<input id="q" type="search" placeholder="Filter (project, dataset, table, model)..." size="36">
-<select id="level" class="off" title="Graph level"><option value="project" selected>Level: project</option><option value="dataset">Level: dataset (all dependencies)</option></select>
-<span id="lctl" class="off">
-<input id="mq" type="search" list="models" placeholder="Model, unique_id or relation..." size="40">
-<datalist id="models"></datalist>
-<select id="dir"><option value="both">Upstream + downstream</option><option value="up">Upstream</option><option value="down">Downstream</option></select>
-<select id="depth"><option value="">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+<header id="bar">
+<div class="row">
+<strong class="brand">dbt lineage <span>cross-project</span></strong>
+<span class="seg" role="radiogroup" aria-label="View">
+<label><input type="radio" name="view" value="table" checked><span>Table</span></label>
+<label><input type="radio" name="view" value="graph"><span>Graph</span></label>
+<label><input type="radio" name="view" value="lineage"><span>Model lineage</span></label>
 </span>
-<select id="cdepth" class="off" title="How far downstream of each matched source consumers are followed"><option value="1" selected>Consumers: direct</option><option value="2">Consumers: depth 2</option><option value="3">Consumers: depth 3</option><option value="4">Consumers: depth 4</option><option value="5">Consumers: depth 5</option><option value="">Consumers: unlimited</option></select>
-<button id="focus" class="off" title="Clear focus"></button>
-<span id="legend"></span><span id="elegend" class="off"><i class="e-declared"></i>dbt dependency<i class="e-exact"></i>match (exact)<i class="e-configured"></i>match (override)<i class="e-pending"></i>match (candidate, pending)</span><span id="stats"></span>
+<input id="q" type="search" placeholder="Filter by project, dataset, table or model" aria-label="Filter">
+<select id="level" class="off" title="Graph level" aria-label="Graph level"><option value="project" selected>Level: project</option><option value="dataset">Level: dataset (all dependencies)</option></select>
+<span id="lctl" class="off">
+<input id="mq" type="search" list="models" placeholder="Model, unique_id or relation" aria-label="Model">
+<datalist id="models"></datalist>
+<select id="dir" aria-label="Direction"><option value="both">Upstream + downstream</option><option value="up">Upstream</option><option value="down">Downstream</option></select>
+<select id="depth" aria-label="Depth"><option value="">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+</span>
+<select id="cdepth" class="off" title="How far downstream of each matched source consumers are followed" aria-label="Consumer depth"><option value="1" selected>Consumers: direct</option><option value="2">Consumers: depth 2</option><option value="3">Consumers: depth 3</option><option value="4">Consumers: depth 4</option><option value="5">Consumers: depth 5</option><option value="">Consumers: unlimited</option></select>
+<span id="stats"></span>
 </div>
+<div class="row">
+<span id="legend"></span>
+<span id="elegend" class="off"><span><i class="e-declared"></i>dbt dependency</span><span><i class="e-exact"></i>match (exact)</span><span><i class="e-configured"></i>match (override)</span><span><i class="e-pending"></i>match (candidate, pending)</span></span>
+<button id="focus" class="off" type="button" title="Clear focus"></button>
+</div>
+</header>
+<main id="stage">
 <div id="table"></div>
 <svg id="svg" class="off"><g id="vp"></g></svg>
+<div id="hint" class="off" role="status"></div>
+<div id="zoom" class="off"><button type="button" data-z="out" title="Zoom out">&minus;</button><button type="button" data-z="in" title="Zoom in">+</button><button type="button" data-z="fit" title="Show everything">Fit</button></div>
+</main>
 <script type="application/json" id="data">__DATA__</script>
 <script>
 "use strict";
@@ -97,6 +145,7 @@ const color = p => D.colors[p];
 const svg = document.getElementById("svg"), vp = document.getElementById("vp");
 const tableEl = document.getElementById("table"), qEl = document.getElementById("q");
 const focusEl = document.getElementById("focus"), statsEl = document.getElementById("stats");
+const hintEl = document.getElementById("hint"), zoomEl = document.getElementById("zoom");
 const byName = (a, b) => D.nodes[a].n.localeCompare(D.nodes[b].n);
 const view = {x: 0, y: 0, k: 1};
 let mode = "table", focusKey = null, sortCol = 0, sortDir = 1, moved = false;
@@ -106,19 +155,27 @@ function esc(s) {
   return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 }
 function chip(p) { return `<i class="chip" style="background:${color(p)}"></i>`; }
+const badge = v => `<span class="badge b-${esc(v)}">${esc(v)}</span>`;
 function el(tag, attrs, parent) {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
   if (parent) parent.appendChild(e);
   return e;
 }
+// message shown in place of an empty view ("" hides it)
+function hint(text) { hintEl.textContent = text; hintEl.classList.toggle("off", !text); }
+const clearDim = () => vp.querySelectorAll(".dim").forEach(e => e.classList.remove("dim"));
 const legendEl = document.getElementById("legend");
 const hidden = new Set();
+legendEl.innerHTML = projects.map(p => `<button type="button" data-p="${esc(p)}" title="Show / hide this project">${chip(p)}${esc(p)}</button>`).join("");
 function renderLegend() {
-  legendEl.innerHTML = projects.map(p => `<span data-p="${esc(p)}" class="${hidden.has(p) ? "hid" : ""}" title="Show / hide this project">${chip(p)}${esc(p)}</span>`).join("");
+  for (const b of legendEl.children) {
+    b.classList.toggle("hid", hidden.has(b.dataset.p));
+    b.setAttribute("aria-pressed", !hidden.has(b.dataset.p));
+  }
 }
 legendEl.addEventListener("click", e => {
-  const s = e.target.closest("span[data-p]");
+  const s = e.target.closest("button[data-p]");
   if (!s) return;
   hidden.has(s.dataset.p) ? hidden.delete(s.dataset.p) : hidden.add(s.dataset.p);
   renderLegend();
@@ -204,12 +261,12 @@ const COLS = [
 function detail(g) {
   const body = g.rows.slice().sort((a, b) => byName(a.p, b.p)).map(r => {
     const cons = r.cons.map(i => `<a class="f" data-l="${i}" title="Open lineage">${esc(D.nodes[i].n)}</a> <span class="rel">(${esc(D.nodes[i].p === g.cp ? D.nodes[i].d || "?" : `${D.nodes[i].p}: ${D.nodes[i].d || "?"}`)})</span>`).join("<br>");
-    const st = r.status === "pending" ? `<span class="pending">${esc(r.status)}</span>` : esc(r.status);
     return `<tr><td><a class="f" data-l="${r.p}" title="Open lineage">${esc(D.nodes[r.p].n)}</a></td><td class="rel">${esc(D.nodes[r.s].r || "")}</td>` +
-      `<td>${cons || "<em>no consumer</em>"}</td><td>${esc(r.method)} / ${st}</td></tr>`;
+      `<td>${cons || '<span class="rel">no consumer</span>'}</td><td>${badge(r.method)} <span class="rel">${esc(r.status)}</span></td></tr>`;
   }).join("");
   return `<table><thead><tr><th>Produced table</th><th>Relation</th><th>Consumed by (dataset)</th><th>Method / status</th></tr></thead><tbody>${body}</tbody></table>`;
 }
+const detailRow = (g, fresh) => `<tr class="detail${fresh ? " new" : ""}"><td colspan="5">${detail(g)}</td></tr>`;
 function renderTable() {
   const shown = visible(), key = COLS[sortCol][1];
   shown.sort((a, b) => {
@@ -219,16 +276,17 @@ function renderTable() {
   const head = COLS.map((c, i) => `<th data-c="${i}" class="${i > 2 ? "num" : ""}">${c[0]}${i === sortCol ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("");
   const body = shown.map(g => {
     const o = open.has(g.key);
-    const warn = g.pending ? ' <span class="pending" title="includes pending candidates">●</span>' : "";
+    const warn = g.pending ? ' <span class="badge b-pending" title="Includes pending candidates">pending</span>' : "";
     return `<tr class="grp${o ? " open" : ""}" data-k="${esc(g.key)}">` +
-      `<td>${chip(g.pp)}<a class="f" data-f="${esc(g.lk)}">${esc(g.pp)}</a></td>` +
+      `<td><span class="car"></span>${chip(g.pp)}<a class="f" data-f="${esc(g.lk)}">${esc(g.pp)}</a></td>` +
       `<td><a class="f" data-f="${esc(g.lk)}">${esc(g.ds)}</a></td>` +
       `<td>${chip(g.cp)}<a class="f" data-f="${esc(g.rk)}">${esc(g.cp)}</a>${warn}</td>` +
       `<td class="num">${g.tables}</td><td class="num">${g.models}</td></tr>` +
-      (o ? `<tr class="detail"><td colspan="5">${detail(g)}</td></tr>` : "");
+      (o ? detailRow(g, false) : "");
   }).join("");
   tableEl.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
-  statsEl.textContent = `${shown.length} dataset links, ${shown.reduce((a, g) => a + g.tables, 0)} tables, click a row for details`;
+  hint(shown.length ? "" : "No cross-project link matches the current filters.");
+  statsEl.textContent = `${shown.length} dataset links, ${shown.reduce((a, g) => a + g.tables, 0)} tables`;
 }
 tableEl.addEventListener("click", e => {
   const f = e.target.closest("a[data-f]"), th = e.target.closest("th[data-c]"), tr = e.target.closest("tr[data-k]");
@@ -236,11 +294,17 @@ tableEl.addEventListener("click", e => {
   if (l) { openLineage(+l.dataset.l); }
   else if (f) { focusKey = f.dataset.f; show(); }
   else if (th) { const c = +th.dataset.c; sortDir = c === sortCol ? -sortDir : 1; sortCol = c; renderTable(); }
-  else if (tr) { const k = tr.dataset.k; open.has(k) ? open.delete(k) : open.add(k); renderTable(); }
+  else if (tr) {
+    // expand / collapse in place: the rest of the table and the scroll position are kept
+    const k = tr.dataset.k;
+    if (open.delete(k)) tr.nextElementSibling.remove();
+    else { open.add(k); tr.insertAdjacentHTML("afterend", detailRow(groups.get(k), true)); }
+    tr.classList.toggle("open", open.has(k));
+  }
 });
 
 // ---- graph ----
-const NODE_H = 28, ROW = 44, LW = 360, RW = 260, GAP = 320;
+const NODE_H = 28, ROW = 44, LW = 360, RW = 260, GAP = 320, PAD = 24;
 let level = "project";
 // all dependencies between datasets (dbt and matching, intra-project included); l / r are node keys
 let datasetLinkCache = null;
@@ -263,7 +327,7 @@ const linkHasFocus = (o, f) => {
   const ds = rest.join("|");
   return o.l === `P|${ds}` || o.r === `Q|${ds}`;
 };
-const sameDataset = (a, b) => /^[PQ]\|/.test(a) && /^[PQ]\|/.test(b) && a.slice(2) === b.slice(2);
+const sameDataset = (a, b) => /^[PQ]\\|/.test(a) && /^[PQ]\\|/.test(b) && a.slice(2) === b.slice(2);
 // links of the current level: l / r are node keys; tables and models are sets counted on the link
 function graphLinks() {
   if (level === "dataset") {
@@ -279,6 +343,11 @@ function graphLinks() {
   }
   return [...out.values()];
 }
+// point at `t` (0..1) on the curve of a link
+function curveAt(t, x1, y1, x2, y2) {
+  const u = 1 - t, mx = (x1 + x2) / 2, a = 3 * u * u * t, b = 3 * u * t * t;
+  return [u * u * u * x1 + (a + b) * mx + t * t * t * x2, (u * u * u + a) * y1 + (b + t * t * t) * y2];
+}
 function renderGraph() {
   const links = graphLinks();
   const left = [...new Set(links.map(g => g.l))].sort((a, b) => labelOf(a).localeCompare(labelOf(b)) || a.localeCompare(b));
@@ -289,7 +358,7 @@ function renderGraph() {
   left.forEach((k, i) => ypos.set(k, i * ROW));
   right.forEach((k, i) => ypos.set(k, i * ROW));
   vp.textContent = "";
-  const eg = el("g", {}, vp), ng = el("g", {}, vp), tg = el("g", {}, vp), els = new Map();
+  const eg = el("g", {}, vp), ng = el("g", {}, vp), tg = el("g", {}, vp), els = new Map(), placed = [];
   const x1 = LW, rw = level === "dataset" ? LW : RW, x2 = LW + GAP, mx = (x1 + x2) / 2;
   for (const g of links) {
     const tables = g.tables.size, y1 = ypos.get(g.l) + NODE_H / 2, y2 = ypos.get(g.r) + NODE_H / 2;
@@ -297,21 +366,26 @@ function renderGraph() {
       d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}, eg);
     el("title", {}, p).textContent = `${g.title}: ${tables} ${level === "dataset" ? "upstream resources" : "tables"}, ${g.models.size} ${level === "dataset" ? "downstream resources" : "consumer models"}`;
     p._k = [g.l, g.r];
-    const t = el("text", {class: "lbl", x: x1 + (x2 - x1) * 0.28, y: y1 + (y2 - y1) * 0.18 - 3}, tg);
+    // label on the curve, at the first spot that is clear of the labels already placed
+    const spots = [.5, .38, .62, .27, .73].map(t => curveAt(t, x1, y1, x2, y2));
+    const spot = spots.find(s => placed.every(o => Math.abs(o[0] - s[0]) > 24 || Math.abs(o[1] - s[1]) > 14)) || spots[0];
+    placed.push(spot);
+    const t = el("text", {class: "lbl", x: spot[0], y: spot[1] + 4}, tg);
     t.textContent = tables; t._k = p._k;
   }
   const node = (key, x, w, text) => {
     const g = el("g", {class: "node" + (key === focusKey || focusKey && sameDataset(key, focusKey) ? " focus" : ""), transform: `translate(${x},${ypos.get(key)})`}, ng);
     const project = keyProject(key), drill = level === "project";
-    el("rect", {width: w, height: NODE_H, rx: 5, fill: color(project), stroke: color(project)}, g);
+    el("rect", {class: "bg", width: w, height: NODE_H, rx: 6}, g);
+    el("rect", {class: "box", width: w, height: NODE_H, rx: 6, fill: color(project), stroke: color(project)}, g);
     const shownText = text.replace(/ · .*\\./, " · "), max = Math.floor(w / 6.6);
-    el("text", {x: 8, y: 18}, g).textContent = shownText.length > max ? shownText.slice(0, max - 1) + "…" : shownText;
+    el("text", {x: 9, y: 18}, g).textContent = shownText.length > max ? shownText.slice(0, max - 1) + "…" : shownText;
     el("title", {}, g).textContent = text + (drill ? "\\n(click to focus and show the dataset level)" : "\\n(click to focus on its dependencies)");
     g.addEventListener("mouseenter", () => {
       vp.querySelectorAll(".edge, .lbl").forEach(e => e.classList.toggle("dim", !e._k.includes(key)));
       els.forEach((n, k) => n.classList.toggle("dim", k !== key && !links.some(s => s.l === key && s.r === k || s.r === key && s.l === k)));
     });
-    g.addEventListener("mouseleave", () => vp.querySelectorAll(".dim").forEach(e => e.classList.remove("dim")));
+    g.addEventListener("mouseleave", clearDim);
     g.addEventListener("click", () => {
       if (moved) return;
       if (focusKey !== null && (focusKey === key || sameDataset(key, focusKey))) focusKey = null;
@@ -324,25 +398,62 @@ function renderGraph() {
   right.forEach(k => node(k, x2, rw, labelOf(k)));
   const unit = {project: ["producer projects", "consumer projects"], dataset: ["upstream datasets", "downstream datasets"]}[level];
   statsEl.textContent = `${left.length} ${unit[0]}, ${right.length} ${unit[1]}, ${links.length} links`;
-  const h = Math.max(left.length, right.length) * ROW, r = svg.getBoundingClientRect();
-  view.k = Math.min(1.4, r.width / (x2 + rw + 40), Math.max(0.7, r.height / (h + 40)));
-  view.x = 20; view.y = 20; apply();
+  hint(links.length ? "" : "No link matches the current filters.");
+  vp.classList.remove("anim");
+  fitView(maxZoom(), 0.7);
 }
-function apply() { vp.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`); }
+
+// ---- zoom and pan (graph and model lineage) ----
+const maxZoom = () => mode === "graph" ? 1.4 : 1.1;
+function apply() { vp.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; }
+function zoomAt(mx, my, factor) {
+  const k = Math.min(8, Math.max(0.05, view.k * factor));
+  view.x = mx - (mx - view.x) * k / view.k; view.y = my - (my - view.y) * k / view.k; view.k = k; apply();
+}
+// zoom within [minK, maxK] to show the whole drawing: centered when it fits,
+// otherwise kept around `center` (drawing coordinates) or aligned on the top-left corner
+function fitView(maxK, minK, center) {
+  const b = vp.getBBox(), r = svg.getBoundingClientRect();
+  if (!b.width || !r.width) return;
+  const k = view.k = Math.max(minK, Math.min(maxK, (r.width - 2 * PAD) / b.width, (r.height - 2 * PAD) / b.height));
+  const offset = (size, lo, len, c, fitted) => {
+    const start = PAD - lo * k, end = size - PAD - (lo + len) * k;
+    if (end >= start) return fitted(start, end);
+    return c === undefined ? start : Math.max(end, Math.min(start, size / 2 - c * k));
+  };
+  view.x = offset(r.width, b.x, b.width, center && center[0], (s, e) => (s + e) / 2);
+  view.y = offset(r.height, b.y, b.height, center && center[1], s => s);
+  apply();
+}
 svg.addEventListener("wheel", e => {
   e.preventDefault();
-  const r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-  const k = Math.min(8, Math.max(0.1, view.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-  view.x = mx - (mx - view.x) * k / view.k; view.y = my - (my - view.y) * k / view.k; view.k = k; apply();
+  vp.classList.remove("anim");
+  // proportional to the wheel delta: one notch as before, small steps on a trackpad (pinch sends ctrl + wheel)
+  const r = svg.getBoundingClientRect(), dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.ctrlKey ? 8 : 1);
+  zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-150, Math.min(150, dy)) * 0.0015));
 }, {passive: false});
 let drag = null;
-svg.addEventListener("mousedown", e => { drag = [e.clientX, e.clientY, view.x, view.y]; moved = false; svg.classList.add("drag"); });
-window.addEventListener("mouseup", () => { drag = null; svg.classList.remove("drag"); });
-window.addEventListener("mousemove", e => {
-  if (!drag) return;
+svg.addEventListener("pointerdown", e => {
+  if (!e.isPrimary) return;
+  drag = [e.clientX, e.clientY, view.x, view.y]; moved = false;
+  vp.classList.remove("anim"); svg.classList.add("drag");
+});
+const endDrag = () => { drag = null; svg.classList.remove("drag"); };
+window.addEventListener("pointerup", endDrag);
+window.addEventListener("pointercancel", endDrag);
+window.addEventListener("pointermove", e => {
+  if (!drag || !e.isPrimary) return;
   const dx = e.clientX - drag[0], dy = e.clientY - drag[1];
   if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
   view.x = drag[2] + dx; view.y = drag[3] + dy; apply();
+});
+zoomEl.addEventListener("click", e => {
+  const b = e.target.closest("button[data-z]");
+  if (!b) return;
+  const r = svg.getBoundingClientRect();
+  vp.classList.add("anim");
+  if (b.dataset.z === "fit") fitView(maxZoom(), 0.05);
+  else zoomAt(r.width / 2, r.height / 2, b.dataset.z === "in" ? 1.3 : 1 / 1.3);
 });
 
 // ---- model lineage ----
@@ -383,8 +494,9 @@ function resolveNode(text, loose) {
 function renderLineage() {
   vp.textContent = "";
   mqEl.value = lin === null ? mqEl.value : nodeLabel(lin);
+  hint(lin === null ? "Search a model, seed, snapshot or source to display its lineage." : "");
   if (lin === null) {
-    statsEl.textContent = "Select a model, seed, snapshot or source";
+    statsEl.textContent = "No model selected";
     return;
   }
   const limit = depthEl.value === "" ? null : +depthEl.value, d = dirEl.value;
@@ -397,13 +509,11 @@ function renderLineage() {
   const cols = new Map();
   for (const [i, l] of level) (cols.get(l) || cols.set(l, []).get(l)).push(i);
   const lv = [...cols.keys()].sort((a, b) => a - b), pos = new Map();
-  let rows = 0;
   for (const l of lv) {
     cols.get(l).sort((a, b) => N[a].p.localeCompare(N[b].p) || N[a].n.localeCompare(N[b].n) || N[a].id.localeCompare(N[b].id))
       .forEach((i, r) => pos.set(i, [(l - lv[0]) * COLW, r * LROW]));
-    rows = Math.max(rows, cols.get(l).length);
   }
-  const eg = el("g", {}, vp), ng = el("g", {}, vp);
+  const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map();
   let links = 0;
   for (const e of E) {
     if (!pos.has(e[0]) || !pos.has(e[1])) continue;
@@ -411,21 +521,36 @@ function renderLineage() {
     const p = el("path", {class: `ledge ${edgeClass(e)}`, d: `M${x1 + LNW},${y1 + LNH / 2} C${mx},${y1 + LNH / 2} ${mx},${y2 + LNH / 2} ${x2},${y2 + LNH / 2}`}, eg);
     el("title", {}, p).textContent = e[2] === "declared" ? `dbt dependency: ${N[e[0]].n} → ${N[e[1]].n}`
       : `match ${e[3]} / ${e[4]}${e[5] ? ": " + e[5] : ""}\\n${N[e[0]].n} → ${N[e[1]].n}`;
+    p._k = [e[0], e[1]];
     links++;
   }
   for (const [i, [x, y]] of pos) {
     const n = N[i], g = el("g", {class: "lnode" + (i === lin ? " focus" : "") + (n.x ? " ext" : ""), transform: `translate(${x},${y})`}, ng);
-    el("rect", {width: LNW, height: LNH, rx: 5, fill: color(n.p), stroke: color(n.p)}, g);
+    el("rect", {class: "bg", width: LNW, height: LNH, rx: 6}, g);
+    el("rect", {class: "box", width: LNW, height: LNH, rx: 6, fill: color(n.p), stroke: color(n.p)}, g);
     const cut = (s, m) => s.length > m ? s.slice(0, m - 1) + "…" : s;
-    el("text", {x: 8, y: 17}, g).textContent = cut(n.n, 34) + (n.x ? "  ⚠ external" : "");
-    el("text", {x: 8, y: 33, class: "sub"}, g).textContent = cut(`${n.t} · ${n.p} · ${n.r || "no relation"}`, 46);
+    el("text", {x: 9, y: 17}, g).textContent = cut(n.n, 34) + (n.x ? "  ⚠ external" : "");
+    el("text", {x: 9, y: 33, class: "sub"}, g).textContent = cut(`${n.t} · ${n.p} · ${n.r || "no relation"}`, 46);
     el("title", {}, g).textContent = `${n.n}\\ntype: ${n.t}\\nproject: ${n.p}\\nrelation: ${n.r || "-"}\\nid: ${n.id}${n.x ? "\\nexternal source: no producer found" : ""}`;
+    g.addEventListener("mouseenter", () => {
+      // keep the hovered node, its direct links and the nodes at their other end
+      const near = new Set([i]);
+      for (const p of eg.childNodes) {
+        const on = p._k.includes(i);
+        p.classList.toggle("dim", !on);
+        if (on) p._k.forEach(k => near.add(k));
+      }
+      els.forEach((o, k) => o.classList.toggle("dim", !near.has(k)));
+    });
+    g.addEventListener("mouseleave", clearDim);
     g.addEventListener("click", () => { if (!moved) openLineage(i); });
+    els.set(i, g);
   }
   statsEl.textContent = `${pos.size} nodes, ${links} links`;
-  const r = svg.getBoundingClientRect(), w = (lv.length - 1) * COLW + LNW, h = rows * LROW;
-  view.k = Math.min(1.2, (r.width - 40) / w, (r.height - 40) / h);
-  view.x = 20; view.y = 20; apply();
+  vp.classList.remove("anim");
+  // readable zoom around the focused node rather than a tiny overview; "Fit" shows everything
+  const [fx, fy] = pos.get(lin);
+  fitView(maxZoom(), 0.85, [fx + LNW / 2, fy + LNH / 2]);
 }
 function openLineage(i) {
   lin = i; mode = "lineage"; show();
@@ -440,6 +565,7 @@ function show() {
   consDepthEl.classList.toggle("off", isLin || isGraph && level === "dataset");
   tableEl.classList.toggle("off", !isTable);
   svg.classList.toggle("off", isTable);
+  zoomEl.classList.toggle("off", isTable || isLin && lin === null);
   qEl.classList.toggle("off", isLin);
   document.getElementById("lctl").classList.toggle("off", !isLin);
   document.getElementById("elegend").classList.toggle("off", !isLin);

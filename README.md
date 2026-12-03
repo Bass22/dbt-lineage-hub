@@ -23,6 +23,8 @@ uv run --extra gcs dbt-lineage-hub build --config config.yml --out out/
 
 `report.json` (and its readable twin `report.html`) is the quality report of a build. It never changes the lineage on its own: it tells you what was linked, what was not, and why. Output is deterministic, so two reports can be diffed.
 
+`report.html` opens on the counters: issues to fix (manifest errors, invalid overrides) are red, issues to review (cycles, collisions, candidates) are amber. A navigation lists every section with its number of entries, and the glossary of the link vocabulary closes the page. It is a static page: no script, no network access, printable.
+
 | Section | Meaning | What to do |
 |---|---|---|
 | `manifest_errors` | A manifest could not be read or parsed (other projects are still processed). | Fix the path, access or file. |
@@ -45,6 +47,16 @@ How to use it:
 - **Impact between projects**: read `project_view` to know who feeds or consumes a project.
 
 The report may contain real project and table names: keep it out of version control.
+
+## The interactive view
+
+`graph_view.html` is a single file that opens by double-click (no server, no network access). The first toolbar row switches between three views and holds their controls; the second row is the project legend (click a project to hide it) and the current focus.
+
+- **Table**: one row per producer project, producer dataset and consumer project. Click a row to expand the produced tables and their consumers; click a project or dataset to focus on it.
+- **Graph**: producers on the left, consumers on the right, at project or dataset level. Click a node to focus on it, hover it to highlight its links.
+- **Model lineage**: search a model, seed, snapshot or source to see its upstream and downstream dependencies across projects. It opens centered on that model; hover a node to highlight its direct links.
+
+In the Graph and Model lineage views, zoom with the wheel or the `+` / `−` / `Fit` buttons and pan by dragging. The view and focus are kept in the URL, so a state can be shared. Like the report, it may contain real names: keep it out of version control.
 
 ## Manifest locations
 

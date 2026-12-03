@@ -1,5 +1,6 @@
 import csv
 import json
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -178,3 +179,46 @@ def test_report_html_explains_terms(tmp_path: Path) -> None:
     second = tmp_path / "second.html"
     ReportHtmlWriter(second).write(graph, report)
     assert second.read_bytes() == path.read_bytes()
+
+
+# T65
+def test_report_html_starts_with_summary_cards_and_section_navigation(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "report.html"
+    ReportHtmlWriter(path).write(graph, report)
+    html = path.read_text()
+    assert '<meta name="viewport"' in html
+    assert '<div class="stat"><b>2</b><span>Match edges</span></div>' in html
+    assert '<a class="stat err" href="#manifest_errors"><b>1</b>' in html
+    assert '<a class="stat warn" href="#collisions"><b>1</b>' in html
+    assert '<a class="stat zero" href="#node_cycles"><b>0</b>' in html
+    for key, title, count in (
+        ("manifest_errors", "Manifest errors", 1),
+        ("collisions", "Collisions", 1),
+        ("node_cycles", "Node cycles", 0),
+        ("match_edges", "Match edges", 2),
+    ):
+        assert f'<section id="{key}">' in html
+        link = rf'<a href="#{key}">{title}<span class="count[^"]*">{count}</span></a>'
+        assert re.search(link, html)
+    assert '<a href="#glossary">Glossary</a>' in html
+    assert html.index('<section id="summary">') < html.index('<section id="glossary">')
+
+
+def test_report_html_badges_and_empty_columns(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "report.html"
+    ReportHtmlWriter(path).write(graph, report)
+    html = path.read_text()
+    for term in ("exact", "configured", "confirmed"):
+        assert f'<span class="badge {term}">{term}</span>' in html
+    unresolved = re.search(r'<section id="unresolved_sources">.*?</section>', html, re.S)
+    assert unresolved
+    assert "<th>Source</th>" in unresolved.group(0)
+    assert "<th>Producers</th>" not in unresolved.group(0)
+    # identifiers may wrap after their separators only
+    assert "<code>cons:<wbr>source.<wbr>cons.<wbr>raw.<wbr>nowhere</code>" in unresolved.group(0)
+    collisions = re.search(r'<section id="collisions">.*?</section>', html, re.S)
+    assert collisions
+    producers = re.findall(r"<code>(.*?)</code>", collisions.group(0).replace("<wbr>", ""))
+    assert producers == ["cons:source.cons.raw.dup", "other:model.other.dup", "prod:model.prod.dup"]

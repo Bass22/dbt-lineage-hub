@@ -138,7 +138,7 @@ For each run:
 - `graph.json`: nodes, edges and matching metadata;
 - `edges.csv`: tabular export of cross-project links;
 - `graph.graphml`: export for visualization tools;
-- `report.html`: static, self-contained summary; each section starts with a one-sentence explanation, and a glossary at the top defines the link vocabulary (`exact`, `configured`, `candidate`, `confirmed`, `pending`);
+- `report.html`: static, self-contained summary (no script). It starts with the counters (issue counters are colored by severity: to fix, to review) and a section navigation showing the number of entries per section; each section starts with a one-sentence explanation, and a glossary defines the link vocabulary (`exact`, `configured`, `candidate`, `confirmed`, `pending`);
 - `graph_view.html`: self-contained interactive view of cross-project links, with a dataset-level Table/Graph view and a model lineage view (see below);
 - `report.json`: parsing errors, unresolved sources, collisions, candidates, project and node cycles, and a **project-level view** (producer projects and consumer projects of each project).
 
@@ -150,6 +150,8 @@ The result is deterministic for the same inputs and configuration.
 
 A single file: graph data embedded as JSON, vanilla JS and CSS inline, **no CDN, no server, no network access**. It opens by double-click. It is deterministic for the same inputs and configuration. Project colors (assigned from sorted project names) and the legend are shared by all views; the current view and focus are kept in the URL hash (`#view=<table|graph|lineage>&focus=<key>`, plus `dir=up|down` and `depth=<n>` in the lineage view) so a state can be shared.
 
+**Layout.** The toolbar has two rows: the views with their own controls, then the legend and the focus chip, so the legend does not move when the view changes. When nothing can be displayed (no model selected, no link matching the filters), a hint says what to do. Animations are short and disabled when the system asks for reduced motion.
+
 **Table view** (existing). One row per *(producer project, producer dataset, consumer project)* built from matching edges: number of produced tables and of consumer models. Columns are sortable; a row expands into the produced tables, their relation, the consuming models and the method / status. Pending candidates are flagged. A **consumer depth selector** (`direct` by default, 2 to 5, unlimited; `cdepth=<2..5|all>` in the URL hash) sets how far downstream of each matched source consumers are followed, across projects, through dbt and matching edges; the model count, the details and the free-text filter follow it. It also applies to the project level of the Graph view.
 
 **Graph view** (backlog M10, M11). Upstream on the left, downstream on the right, with a **level selector** (`#level=project|dataset`):
@@ -157,7 +159,7 @@ A single file: graph data embedded as JSON, vanilla JS and CSS inline, **no CDN,
 - **Project** (default, most readable): producer project → consumer project, **cross-project links only** (from matching edges; intra-project edges would be self-loops), one link per pair (width grows with the number of tables, dashed when pending).
 - **Dataset**: upstream dataset → downstream dataset over **all dependencies** (dbt `declared` and matching, intra-project included), one link per dataset pair; dependencies inside a single dataset are ignored. A dataset can appear on both sides. The width and label of a link count the distinct upstream resources; the free-text filter matches project and dataset names.
 
-Clicking a project node focuses on it and shows the dataset level; clicking a dataset node focuses on its dependencies (click again to clear). A chip clears the focus; the level can be changed at any time. Hovering a node highlights its links; zoom and pan. Model-level dependencies are explored in the Model lineage view; there is no table or model level in the Graph view.
+Clicking a project node focuses on it and shows the dataset level; clicking a dataset node focuses on its dependencies (click again to clear). A chip clears the focus; the level can be changed at any time. Hovering a node highlights its links; zoom (wheel, or the `+` / `−` / `Fit` controls) and pan (drag). Model-level dependencies are explored in the Model lineage view; there is no table or model level in the Graph view.
 
 **Shared filters** (existing). Free-text filter (project, dataset, table, model); clicking a project or dataset focuses on it, and a chip clears the focus. **Legend project toggles** apply to all views: in the Table and Graph views (both levels), a hidden project removes every row or link where it is the producer or the consumer.
 
@@ -170,6 +172,7 @@ Clicking a project node focuses on it and shows the dataset level; clicking a da
 - **One color per project**: each node is colored by its project, with a legend listing the projects. Colors are assigned deterministically (sorted project names) and are distinguishable; the legend can toggle a project on or off.
 - **Node information**: name, type (model, seed, snapshot, source), project, rendered relation. Sources without a producer (external) have a distinct marker.
 - **Edge distinction**: dbt dependency vs. cross-project matching edge; matches with a status other than validated (candidate, ambiguous, override) are visually distinct and expose the method and reason on hover.
+- **Navigation**: the view opens centered on the focused model at a readable zoom (`Fit` shows the whole lineage); same zoom and pan as the Graph view; hovering a node highlights its direct links.
 - **Entry points**: from the Table view (expanded rows), clicking a produced table or consumer model opens its lineage (`#view=lineage&focus=<id>`).
 
 ## 8. Acceptance criteria

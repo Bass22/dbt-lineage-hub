@@ -73,6 +73,29 @@ def test_graph_view_legend_toggle_filters_table_and_graph(tmp_path: Path) -> Non
     assert "renderLegend();\n  show();\n});" in html
 
 
+# T66
+def test_graph_view_layout_has_zoom_controls_hint_and_legend_buttons(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "graph_view.html"
+
+    GraphViewHtmlWriter(path).write(graph, report)
+
+    html = path.read_text(encoding="utf-8")
+    assert '<meta name="viewport"' in html
+    for action in ("in", "out", "fit"):
+        assert f'<button type="button" data-z="{action}"' in html
+    assert '<div id="hint"' in html
+    assert '<button type="button" data-p=' in html
+    assert "prefers-reduced-motion" in html
+    bar = re.search(r'<header id="bar">(.*?)</header>', html, re.S)
+    assert bar
+    assert bar.group(1).count('<div class="row">') == 2
+    views, legend = bar.group(1).split('<div class="row">')[1:]
+    assert 'name="view"' in views
+    assert 'id="legend"' in legend
+    assert 'id="focus"' in legend
+
+
 def test_graph_view_embeds_intra_project_dependencies(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "graph_view.html"

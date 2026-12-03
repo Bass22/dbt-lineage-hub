@@ -160,6 +160,12 @@ projects:
 
 - [x] **T64 — QA and refactor skills.** `.github/skills/qa-recette/SKILL.md` (acceptance checklist on anonymized fixtures: build, exit codes, byte-identical output, tolerance to failing manifests, candidates without edge, self-contained `graph_view.html`) and `.github/skills/refactor/SKILL.md` (behavior-preserving cleanup limited to the code touched by the task). Both short, on demand, built on pytest/ruff/mypy and `tests/architecture/`. Docs: AGENTS.md section "Agent skills". *Done when*: both skills exist and are referenced in AGENTS.md.
 
+## M16 — Frontend design
+
+Scope: presentation of the two HTML outputs only. No change to the data, the matching, the URL hash or the other outputs. Still single self-contained files: no CDN, no script in `report.html`, vanilla JS in `graph_view.html`. Kept light: no framework, no build step, short animations disabled under `prefers-reduced-motion`.
+
+- [x] **T65 — `report.html` layout.** Summary first as counter cards (issue counters link to their section and are colored by severity: to fix / to review), section navigation with the number of entries per section, method and status as badges, identifiers in monospace (one per line, wrapping after `:` and `.` only), columns empty on every row dropped, direct vs. indirect projects distinct in the project view, glossary last, responsive and printable. Docs: SPEC §7, README "The report". *Tests*: cards, navigation counts, badges and section anchors present; existing `report.html` tests green (titles, help texts, glossary terms, escaping, no script, byte-identical across two runs).
+- [x] **T66 — `graph_view.html` toolbar and readability.** Two-row toolbar (views as a segmented control with their controls, then legend and focus chip) so switching views no longer shifts the legend; zoom controls (`+`, `−`, `Fit`) and smoother wheel zoom; Model lineage opens centered on the focused model at a readable zoom and highlights direct links on hover; hint when nothing is displayed; link labels no longer overlap; opaque nodes; rows expanding in place and badges in the Table view; edge legend shows the edge colors; legend toggles are buttons. Docs: SPEC §7, README "The interactive view", AGENTS.md. *Tests*: zoom controls, hint, legend buttons and reduced-motion rule present; existing `test_graph_view_html` green (self-contained, levels, consumer depth, legend filtering, deterministic).
 ---
 
 ## V2 — to be scoped later
