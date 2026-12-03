@@ -21,7 +21,7 @@ uv sync                                  # install
 uv run pytest                            # tests
 uv run ruff check . && uv run ruff format --check .
 uv run mypy                              # strict, covers src and tests
-uv run dbt-lineage-hub build --config <config.yml> --out <dir>
+uv run dbt-lineage-hub build --config <config.yml> --out <dir>   # or --out gs://bucket[/prefix]
 ```
 
 Run pytest, ruff and mypy before every commit; all three must be green.
@@ -53,7 +53,7 @@ Dependencies point inward only: `domain` ← `application` ← `adapters` / `ent
 - Overrides (`method=configured`, `status=confirmed`) take precedence over everything.
 - A source is never linked to a producer of its own project (no cycles). Remaining cross-project cycles are reported (`project_cycles`, `node_cycles`), never removed.
 - Keep existing `source()` declarations: no migration to `ref()` / dbt-loom, no manifest merge, no warehouse access.
-- Core stays cloud-agnostic: no cloud SDK in `domain` or `application`.
+- Core stays cloud-agnostic: no cloud SDK in `domain` or `application`. Deployment (Cloud Run job + Airflow, required IAM roles): [docs/deployment.md](docs/deployment.md); keep it in sync with the CLI and exit codes.
 
 ## `graph_view.html`
 

@@ -8,7 +8,12 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from dbt_lineage_hub.adapters.edges_csv import EdgesCsvWriter
-from dbt_lineage_hub.adapters.gcs_manifest_reader import GcsManifestReader, default_client_factory
+from dbt_lineage_hub.adapters.gcs_manifest_reader import (
+    GCS_SCHEME,
+    GcsManifestReader,
+    default_client_factory,
+)
+from dbt_lineage_hub.adapters.gcs_output_writer import GcsOutputWriter, split_gcs_destination
 from dbt_lineage_hub.adapters.graph_json import GraphJsonWriter
 from dbt_lineage_hub.adapters.graph_view_html import GraphViewHtmlWriter
 from dbt_lineage_hub.adapters.graphml import GraphMlWriter
@@ -19,13 +24,14 @@ from dbt_lineage_hub.adapters.routing_manifest_reader import RoutingManifestRead
 from dbt_lineage_hub.adapters.yaml_config import ConfigError, LineageConfig, load_config
 from dbt_lineage_hub.application.build_lineage import BuildLineage, BuildRequest, ProjectSource
 from dbt_lineage_hub.application.export_lineage import ExportLineage
-from dbt_lineage_hub.application.ports import LineageResult
+from dbt_lineage_hub.application.ports import LineageResult, LineageWriter, OutputWriteError
 from dbt_lineage_hub.domain.ids import NodeId, ProjectId
 from dbt_lineage_hub.domain.matching import Override
 
 EXIT_OK = 0
 EXIT_MANIFEST_FAILED = 1
 EXIT_INVALID_CONFIG = 2
+EXIT_OUTPUT_FAILED = 3
 
 
 def main(
@@ -42,25 +48,41 @@ def main(
         print(f"error: invalid config: {error}", file=err)
         return EXIT_INVALID_CONFIG
 
+    out: str = args.out
+    if out.startswith(GCS_SCHEME) and split_gcs_destination(out) is None:
+        print(f"error: invalid --out {out!r} (expected gs://bucket[/prefix])", file=err)
+        return EXIT_INVALID_CONFIG
+
     reader = RoutingManifestReader(
         LocalManifestReader(args.config.resolve().parent),
         lambda: GcsManifestReader(gcs_client_factory),
     )
     result = BuildLineage(reader).execute(_request(config))
-    out: Path = args.out
-    ExportLineage(
-        [
-            GraphJsonWriter(out / "graph.json"),
-            ReportJsonWriter(out / "report.json"),
-            EdgesCsvWriter(out / "edges.csv"),
-            GraphMlWriter(out / "graph.graphml"),
-            ReportHtmlWriter(out / "report.html"),
-            GraphViewHtmlWriter(out / "graph_view.html"),
-        ]
-    ).execute(result)
+    export = ExportLineage(
+        [GcsOutputWriter(out, _local_writers, gcs_client_factory)]
+        if out.startswith(GCS_SCHEME)
+        else _local_writers(Path(out))
+    )
+    try:
+        export.execute(result)
+    except OutputWriteError as error:
+        _print_summary(result, err)
+        print(f"error: cannot write outputs: {error}", file=err)
+        return EXIT_OUTPUT_FAILED
 
     _print_summary(result, err)
     return EXIT_MANIFEST_FAILED if result.report.manifest_errors else EXIT_OK
+
+
+def _local_writers(out: Path) -> list[LineageWriter]:
+    return [
+        GraphJsonWriter(out / "graph.json"),
+        ReportJsonWriter(out / "report.json"),
+        EdgesCsvWriter(out / "edges.csv"),
+        GraphMlWriter(out / "graph.graphml"),
+        ReportHtmlWriter(out / "report.html"),
+        GraphViewHtmlWriter(out / "graph_view.html"),
+    ]
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -68,7 +90,9 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     build = commands.add_parser("build", help="Build the cross-project lineage")
     build.add_argument("--config", type=Path, required=True, help="Path to the YAML config")
-    build.add_argument("--out", type=Path, required=True, help="Output directory")
+    build.add_argument(
+        "--out", required=True, help="Output directory, or gs://bucket[/prefix] on GCS"
+    )
     return parser
 
 

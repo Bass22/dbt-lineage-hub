@@ -11,6 +11,10 @@ class ManifestReadError(Exception):
     """A manifest could not be located, read or parsed."""
 
 
+class OutputWriteError(Exception):
+    """Outputs could not be published to their destination."""
+
+
 class ManifestReader(Protocol):
     def read(self, project: ProjectId, location: str) -> ProjectLineage:
         """Raises ManifestReadError when the manifest is unusable."""

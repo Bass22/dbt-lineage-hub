@@ -137,6 +137,78 @@ def test_mixed_local_and_gcs_with_failing_gcs_project(tmp_path: Path) -> None:
     assert "2 nodes, 1 edges" in err.getvalue()
 
 
+class UploadClient:
+    def __init__(self, failure: Exception | None = None) -> None:
+        self.failure = failure
+        self.uploads: dict[tuple[str, str], bytes] = {}
+
+    def bucket(self, name: str) -> "UploadBucket":
+        return UploadBucket(self, name)
+
+
+class UploadBucket:
+    def __init__(self, client: UploadClient, name: str) -> None:
+        self._client, self._name = client, name
+
+    def blob(self, name: str) -> "UploadBlob":
+        return UploadBlob(self._client, self._name, name)
+
+
+class UploadBlob:
+    def __init__(self, client: UploadClient, bucket: str, name: str) -> None:
+        self._client, self._bucket, self._name = client, bucket, name
+
+    def upload_from_string(self, data: bytes, content_type: str) -> None:
+        if self._client.failure is not None:
+            raise self._client.failure
+        self._client.uploads[(self._bucket, self._name)] = data
+
+
+def test_out_on_gcs_uploads_the_six_outputs(tmp_path: Path) -> None:
+    config, client, err = _setup(tmp_path), UploadClient(), io.StringIO()
+
+    code = main(
+        ["build", "--config", str(config), "--out", "gs://bkt/lineage/run-1/"], err, lambda: client
+    )
+
+    assert code == 0
+    assert {name.rsplit("/", 1)[1] for _, name in client.uploads} == OUTPUTS
+    assert {bucket for bucket, _ in client.uploads} == {"bkt"}
+    assert all(name.startswith("lineage/run-1/") for _, name in client.uploads)
+    assert not (tmp_path / "gs:").exists()
+
+
+def test_out_on_gcs_is_identical_to_the_local_output(tmp_path: Path) -> None:
+    config, client = _setup(tmp_path), UploadClient()
+    main(["build", "--config", str(config), "--out", str(tmp_path / "out")], io.StringIO())
+    main(["build", "--config", str(config), "--out", "gs://bkt"], io.StringIO(), lambda: client)
+
+    for name in OUTPUTS:
+        assert client.uploads[("bkt", name)] == (tmp_path / "out" / name).read_bytes()
+
+
+def test_gcs_upload_failure_exits_three(tmp_path: Path) -> None:
+    config, err = _setup(tmp_path), io.StringIO()
+    client = UploadClient(ConnectionError("down"))
+
+    code = main(["build", "--config", str(config), "--out", "gs://bkt"], err, lambda: client)
+
+    assert code == 3
+    assert "cannot write outputs" in err.getvalue()
+    assert "ConnectionError: down" in err.getvalue()
+
+
+def test_invalid_gcs_out_exits_two_before_the_build(tmp_path: Path) -> None:
+    config, err = _setup(tmp_path), io.StringIO()
+    client = UploadClient()
+
+    code = main(["build", "--config", str(config), "--out", "gs://"], err, lambda: client)
+
+    assert code == 2
+    assert "invalid --out" in err.getvalue()
+    assert client.uploads == {}
+
+
 def test_missing_arguments_is_a_usage_error() -> None:
     with pytest.raises(SystemExit) as exit_info:
         main(["build"], io.StringIO())

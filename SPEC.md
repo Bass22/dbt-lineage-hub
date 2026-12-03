@@ -24,7 +24,7 @@ The output is a **central graph**, not a synthetic `manifest.json` meant to be c
 ### Version 1
 
 - **Table-level** lineage.
-- Runs **locally** through a CLI; configuration is read from disk and outputs are written to disk. Manifests are read from disk or from Google Cloud Storage (`gs://`, backlog M11).
+- Runs **locally** through a CLI; configuration is read from disk and outputs are written to disk. Manifests are read from disk or from Google Cloud Storage (`gs://`, backlog M11); outputs are written to disk or to Google Cloud Storage (backlog M17).
 - Several projects, one environment per configuration file.
 - Matching of sources against the physical relations exposed by models, seeds and snapshots.
 - Quality report and graph exports.
@@ -103,7 +103,9 @@ overrides:
     reason: "Validated by the data owner"
 ```
 
-`manifest` is a local path (relative to the config file) or a `gs://bucket/object` URI. The URI scheme selects the reader; there is no storage block. GCS authentication relies on Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS`, workload identity, `gcloud auth application-default login`), never on secrets in the config. The GCS client is an optional extra (`pip install dbt-lineage-hub[gcs]`) used by an adapter only; the core stays cloud-agnostic. An unreadable `gs://` manifest (not found, access denied, network, invalid content) is a `manifest_error` like any other. Writing outputs to GCS is out of scope.
+`manifest` is a local path (relative to the config file) or a `gs://bucket/object` URI. The URI scheme selects the reader; there is no storage block. GCS authentication relies on Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS`, workload identity, `gcloud auth application-default login`), never on secrets in the config. The GCS client is an optional extra (`pip install dbt-lineage-hub[gcs]`) used by an adapter only; the core stays cloud-agnostic. An unreadable `gs://` manifest (not found, access denied, network, invalid content) is a `manifest_error` like any other.
+
+The output directory (`--out`) is a local directory or a `gs://bucket[/prefix]` URI, with the same ADC authentication and the same optional extra. Outputs are rendered locally first and uploaded only when all of them are rendered. The caller chooses the prefix (for example one per run); the tool defines no versioning convention. Exit codes: `0` success, `1` at least one `manifest_error`, `2` invalid config or invalid `--out`, `3` outputs could not be written.
 
 ## 5. Known case: same table, different schema
 
@@ -133,7 +135,7 @@ Domain rules — matching, ambiguities, overrides — are testable without any I
 
 ## 7. Outputs
 
-For each run:
+For each run, in the `--out` directory or under the `--out` GCS prefix:
 
 - `graph.json`: nodes, edges and matching metadata;
 - `edges.csv`: tabular export of cross-project links;

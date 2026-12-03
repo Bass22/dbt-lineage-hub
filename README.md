@@ -17,7 +17,11 @@ A plain `uv sync` removes the `gcs` extra again. To be safe, pass the extra on e
 uv run dbt-lineage-hub build --config config.yml --out out/
 # with gs:// manifests
 uv run --extra gcs dbt-lineage-hub build --config config.yml --out out/
+# publish the outputs to GCS
+uv run --extra gcs dbt-lineage-hub build --config config.yml --out gs://my-bucket/lineage/run-1
 ```
+
+`--out` is a local directory or a `gs://bucket[/prefix]` URI. With GCS, the outputs are rendered locally first and uploaded only if all of them are rendered; existing objects with the same name are overwritten. Exit codes: `0` success, `1` at least one `manifest_error`, `2` invalid config or invalid `--out`, `3` outputs could not be written. Required rights and the Cloud Run / Airflow setup: [docs/deployment.md](docs/deployment.md).
 
 ## The report
 
@@ -71,7 +75,7 @@ projects:
     manifest: manifests/consumer/manifest.json
 ```
 
-Reading from GCS needs the optional `gcs` extra (see Installation). Only locations starting with `gs://` are read from GCS; `bucket/object` without the prefix is treated as a local path. Authentication uses Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS`, workload identity, `gcloud auth application-default login`); no secret goes in the config. An unreadable manifest becomes a `manifest_error` and exit code `1`; other projects are still processed. Writing outputs to GCS is not supported.
+Reading from GCS needs the optional `gcs` extra (see Installation). Only locations starting with `gs://` are read from GCS; `bucket/object` without the prefix is treated as a local path. Authentication uses Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS`, workload identity, `gcloud auth application-default login`); no secret goes in the config. An unreadable manifest becomes a `manifest_error` and exit code `1`; other projects are still processed. Outputs can also be written to GCS with `--out gs://bucket[/prefix]` (same authentication and extra, see Usage).
 
 ## Related projects
 

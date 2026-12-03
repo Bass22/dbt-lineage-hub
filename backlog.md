@@ -168,10 +168,31 @@ Scope: presentation of the two HTML outputs only. No change to the data, the mat
 - [x] **T66 — `graph_view.html` toolbar and readability.** Two-row toolbar (views as a segmented control with their controls, then legend and focus chip) so switching views no longer shifts the legend; zoom controls (`+`, `−`, `Fit`) and smoother wheel zoom; Model lineage opens centered on the focused model at a readable zoom and highlights direct links on hover; hint when nothing is displayed; link labels no longer overlap; opaque nodes; rows expanding in place and badges in the Table view; edge legend shows the edge colors; legend toggles are buttons. Docs: SPEC §7, README "The interactive view", AGENTS.md. *Tests*: zoom controls, hint, legend buttons and reduced-motion rule present; existing `test_graph_view_html` green (self-contained, levels, consumer depth, legend filtering, deterministic).
 ---
 
+## M17 — GCS output writing
+
+Scope: `--out gs://bucket[/prefix]` publishes the six outputs to GCS (ADC, `gcs` extra). **Out of scope**: versioning convention (the caller chooses the prefix), other providers, `--config` on GCS. **Decisions**: outputs are rendered by the existing local writers into a temporary directory, then uploaded (no change to the six writers; nothing is uploaded if rendering fails); a failed upload exits with code `3`; `--out` is read as a string so `gs://` is not mangled into a path.
+
+- [x] **T67 — Docs first.** SPEC §2, §4, §7: `--out` accepts a local directory or `gs://bucket[/prefix]`; exit code `3` when outputs cannot be written.
+- [x] **T68 — `GcsOutputWriter`.** `LineageWriter` wrapping the local writers: render into a temporary directory, then upload each file (sorted) with its content type. Client created lazily. Any failure → `OutputWriteError`. *Tests*: fake client, no network; object names with and without prefix, trailing slash; content types; bytes identical to the local output; upload failure; nothing uploaded when rendering fails.
+- [x] **T69 — CLI wiring.** `--out` parsed as a string; `gs://` → `GcsOutputWriter`, anything else unchanged; invalid URI → exit `2` before the build; `OutputWriteError` → explicit message, exit `3`. *Tests*: six objects uploaded with a fake client; local runs unchanged.
+- [x] **T70 — `docs/deployment.md`: permissions.** Required rights per identity (the service account running the job on Cloud Run or Airflow), no secret and no key file (ADC / workload identity only):
+
+  | Resource | Role | Why |
+  |---|---|---|
+  | Manifest buckets (read) | `roles/storage.objectViewer` | Read `manifest.json` (`storage.objects.get`) |
+  | Output bucket | `roles/storage.objectUser` | Create and overwrite the six outputs (`objects.create`, `objects.delete`) |
+  | Config file, if on GCS | `roles/storage.objectViewer` | Only if the config is mounted from a bucket |
+  | Cloud Run job | `roles/run.invoker` for the Airflow service account | Trigger the job from Airflow |
+  | Job service account | `roles/iam.serviceAccountUser` for the Airflow service account | Allow Airflow to run the job as that account |
+  | Reader of the outputs | `roles/storage.objectViewer` on the output bucket (or IAP) | Open `graph_view.html` and `report.html` |
+
+  Rules: grant roles at **bucket** level, not project level; one dedicated service account for the job; no `storage.admin`; `objectCreator` alone is not enough (it cannot overwrite). Also documents: the `gcs` extra, the exit codes `0/1/2/3` and what Airflow should do with each, the `--out` prefix convention (`gs://bucket/lineage/{{ ds }}`), and that the outputs contain real project and table names (private bucket only). *Done when*: the file exists and is linked from README and AGENTS.md.
+- [x] **T71 — Docs after.** README (usage, exit codes, link to `docs/deployment.md`), SPEC, AGENTS.md; remove "Writing outputs to GCS is not supported".
+
 ## V2 — to be scoped later
 
 - [ ] **Define the deployment target** (constraint: cloud-agnostic, runnable anywhere like Airflow — container + CLI).
-- [~] Read and write on object storage behind the existing ports (GCS, S3, Azure…), with no dependency in the core. *Manifest reading on GCS: see M11; writing outputs and other providers remain open.*
+- [~] Read and write on object storage behind the existing ports (GCS, S3, Azure…), with no dependency in the core. *Manifest reading on GCS: see M11; writing outputs on GCS: see M17; other providers remain open.*
 - [ ] Versioning convention for manifests and outputs (`<run-or-commit>`).
 - [ ] Container image and triggering (manual, CI/CD, then event-driven).
 - [ ] Column-level lineage; full web application (server-side, persistent views).
