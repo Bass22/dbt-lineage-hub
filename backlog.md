@@ -115,7 +115,7 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 - [x] **T46 — Lineage view data.** Pure function building the view model from the global lineage: nodes (id, name, type, project, relation, external flag), edges (kind, status, method, reason), project list with deterministic color palette. *Tests*: palette stable and distinct per project, external source flagged.
 - [x] **T47 — Traversal.** Pure function: from a node, upstream/downstream/both with depth limit, across projects (dbt + matching edges). *Tests*: cross-project chain, depth limit, direction, cycle-safe.
 - [x] **T48 — "Model lineage" view in `GraphViewHtmlWriter`.** Third view next to Table/Graph, same file and same project colors: model search, direction/depth controls, legend toggles, edge styling by kind/status, links from the Table/Graph views, URL hash. Existing views unchanged. *Tests*: existing `test_graph_view_html` still green, no external URL, data embedded and escaped, byte-identical across two runs.
-- [ ] **T49 — Acceptance.** No new writer (already wired in the CLI); E2E check on the anonymized fixtures: selecting a model shows its cross-project dependencies. *Tests*: file produced, expected nodes/colors present.
+- [x] **T49 — Acceptance.** No new writer (already wired in the CLI); E2E check on the anonymized fixtures: selecting a model shows its cross-project dependencies. *Tests*: file produced, expected nodes/colors present.
 
 ## M10 — Graph view levels
 

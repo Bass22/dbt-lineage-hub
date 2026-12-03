@@ -1,5 +1,6 @@
 import io
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -110,3 +111,42 @@ def test_outputs_are_deterministic_and_graph_view_shows_both_projects(tmp_path: 
     view = (first / "graph_view.html").read_text("utf-8")
     assert "upstream" in view and "downstream" in view
     assert "https://" not in view
+
+
+def _embedded(html: str) -> Any:
+    match = re.search(r'<script type="application/json" id="data">(.*?)</script>', html, re.S)
+    assert match
+    return json.loads(match.group(1))
+
+
+def test_model_lineage_view_shows_cross_project_dependencies(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    assert _build(FIXTURES / "config.yml", out) == 0
+    html = (out / "graph_view.html").read_text("utf-8")
+    data = _embedded(html)
+    nodes, edges = data["nodes"], data["edges"]
+
+    assert "https://" not in html
+    assert sorted(data["colors"]) == ["downstream", "upstream"]
+    assert len(set(data["colors"].values())) == 2
+
+    # walk upstream from every downstream model through declared + matching edges
+    upstream_of: dict[int, list[int]] = {}
+    for up, down, *_ in edges:
+        upstream_of.setdefault(down, []).append(up)
+    reached_producers: set[int] = set()
+    for start, node in enumerate(nodes):
+        if node["p"] != "downstream" or node["t"] != "model":
+            continue
+        seen, stack = {start}, [start]
+        while stack:
+            for parent in upstream_of.get(stack.pop(), ()):
+                if parent not in seen:
+                    seen.add(parent)
+                    stack.append(parent)
+        reached_producers |= {
+            i for i in seen if nodes[i]["p"] == "upstream" and nodes[i]["t"] == "model"
+        }
+
+    assert reached_producers
+    assert {nodes[i]["p"] for i in reached_producers} == {"upstream"}
