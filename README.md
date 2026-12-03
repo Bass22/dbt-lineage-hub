@@ -128,3 +128,7 @@ Reading from GCS needs the optional `gcs` extra (see Installation). Only locatio
 - [dbt-multidocs](https://github.com/raghuramsirigiri/dbt-multidocs) merges several dbt projects into one self-contained lineage page.
 
 This project is not affiliated with dbt Labs.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

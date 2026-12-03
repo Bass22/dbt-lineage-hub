@@ -3,6 +3,8 @@ name = "dbt-lineage-hub"
 version = "0.1.0"
 description = "Centralized table-level lineage across dbt projects"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "pyyaml>=6.0.4",

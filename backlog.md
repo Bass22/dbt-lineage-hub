@@ -243,7 +243,7 @@ Scope: behavior-preserving cleanup found by a code review at commit `551a678`. N
 ## Open points
 
 1. **Relation case sensitivity**: strict comparison (proposed — BigQuery is case-sensitive on datasets and tables) or case-insensitive?
-2. Open source **license** to choose before the first publication.
+2. ~~Open source **license**~~ — decided: MIT (see `LICENSE`).
 3. **Dropped dependency warnings**: `ParsedManifest.warnings` is computed by the parser and discarded by both readers (only tests read it). Surface it in the report (SPEC first) or remove it?
 4. **`traverse` (Python) vs `walk` (JS)**: `traverse` and `Direction` are called by tests only; the JS in the template is what runs and has no test. Keep `traverse` as the tested reference (as AGENTS.md says), or drop it?
 5. **`|` in view keys**: `graph_view.html` builds keys such as `P|project|dataset` and splits them on `|`; a project or dataset name containing `|` would break focus and the URL hash. Escape the separator (changes the hash format) or reject such names in the config?
