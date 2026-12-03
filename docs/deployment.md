@@ -30,10 +30,11 @@ Cloud Run cannot pull from GHCR directly: use an Artifact Registry remote reposi
 
 ## Release
 
-1. `main` is green (CI builds the image on every pull request without pushing it).
-2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-3. `.github/workflows/release.yml` builds and pushes `ghcr.io/<owner>/dbt-lineage-hub:v0.2.0` and `:latest` using only `GITHUB_TOKEN`.
-4. The package is private by default; keep it private (the repository is private) and grant read access to whoever mirrors it.
+1. Bump `version` in `pyproject.toml` to the release number (for example `0.2.0`), run `uv lock`, and commit both files to `main`. The tag must match this version.
+2. `main` is green (CI builds the image on every pull request without pushing it).
+3. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+4. `.github/workflows/release.yml` builds and pushes `ghcr.io/<owner>/dbt-lineage-hub:v0.2.0` and `:latest` using only `GITHUB_TOKEN`.
+5. The package is private by default; keep it private (the repository is private) and grant read access to whoever mirrors it.
 
 ## Command
 
