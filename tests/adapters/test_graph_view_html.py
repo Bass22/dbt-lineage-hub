@@ -61,6 +61,18 @@ def test_graph_view_offers_consumer_depth_selector(tmp_path: Path) -> None:
     assert 'value="">Consumers: unlimited' in select.group(1)
 
 
+def test_graph_view_legend_toggle_filters_table_and_graph(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "graph_view.html"
+
+    GraphViewHtmlWriter(path).write(graph, report)
+
+    html = path.read_text(encoding="utf-8")
+    assert "!hidden.has(g.pp) && !hidden.has(g.cp)" in html
+    assert "!hidden.has(keyProject(o.l)) && !hidden.has(keyProject(o.r))" in html
+    assert "renderLegend();\n  show();\n});" in html
+
+
 def test_graph_view_embeds_intra_project_dependencies(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "graph_view.html"

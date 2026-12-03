@@ -159,7 +159,7 @@ A single file: graph data embedded as JSON, vanilla JS and CSS inline, **no CDN,
 
 Clicking a project node focuses on it and shows the dataset level; clicking a dataset node focuses on its dependencies (click again to clear). A chip clears the focus; the level can be changed at any time. Hovering a node highlights its links; zoom and pan. Model-level dependencies are explored in the Model lineage view; there is no table or model level in the Graph view.
 
-**Shared filters** (existing). Free-text filter (project, dataset, table, model); clicking a project or dataset focuses on it, and a chip clears the focus.
+**Shared filters** (existing). Free-text filter (project, dataset, table, model); clicking a project or dataset focuses on it, and a chip clears the focus. **Legend project toggles** apply to all views: in the Table and Graph views (both levels), a hidden project removes every row or link where it is the producer or the consumer.
 
 **Model lineage view** (backlog M9). A third view, no separate file. Requirements:
 

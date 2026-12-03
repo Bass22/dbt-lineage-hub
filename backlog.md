@@ -154,6 +154,7 @@ projects:
 ## M14 — Consumer depth in Table / Graph
 
 - [x] **T62 — Consumer depth selector.** Table and project-level Graph followed only the direct consumers of a matched source; a selector (direct, 2–5, unlimited; `cdepth` in the URL hash) now follows downstream edges across projects. Docs: SPEC §7. *Tests*: selector present, off by default beyond direct, existing view tests green.
+- [x] **T63 — Legend project toggles in Table / Graph.** The legend toggle only affected the Model lineage view; it now also hides rows and links (table, project and dataset levels) involving a hidden project. Docs: SPEC §7. *Tests*: hidden-project filtering present in the template, existing view tests green.
 
 ---
 

@@ -115,14 +115,14 @@ function el(tag, attrs, parent) {
 const legendEl = document.getElementById("legend");
 const hidden = new Set();
 function renderLegend() {
-  legendEl.innerHTML = projects.map(p => `<span data-p="${esc(p)}" class="${hidden.has(p) ? "hid" : ""}" title="Toggle in the model lineage view">${chip(p)}${esc(p)}</span>`).join("");
+  legendEl.innerHTML = projects.map(p => `<span data-p="${esc(p)}" class="${hidden.has(p) ? "hid" : ""}" title="Show / hide this project">${chip(p)}${esc(p)}</span>`).join("");
 }
 legendEl.addEventListener("click", e => {
   const s = e.target.closest("span[data-p]");
   if (!s) return;
   hidden.has(s.dataset.p) ? hidden.delete(s.dataset.p) : hidden.add(s.dataset.p);
   renderLegend();
-  if (mode !== "table") show();
+  show();
 });
 renderLegend();
 
@@ -190,7 +190,7 @@ const rowMatches = (g, r, f) => f === `PP|${g.pp}` || f === g.lk || f === g.rk;
 const query = () => qEl.value.trim().toLowerCase();
 function visible() {
   const q = query();
-  return G.filter(g => (!focusKey || g.rows.some(r => rowMatches(g, r, focusKey))) && (!q || g.text.includes(q)));
+  return G.filter(g => !hidden.has(g.pp) && !hidden.has(g.cp) && (!focusKey || g.rows.some(r => rowMatches(g, r, focusKey))) && (!q || g.text.includes(q)));
 }
 
 // ---- table ----
@@ -268,7 +268,7 @@ const sameDataset = (a, b) => /^[PQ]\|/.test(a) && /^[PQ]\|/.test(b) && a.slice(
 function graphLinks() {
   if (level === "dataset") {
     const q = query();
-    return datasetLinks().filter(o => (!focusKey || linkHasFocus(o, focusKey)) && (!q || o.text.includes(q)));
+    return datasetLinks().filter(o => !hidden.has(keyProject(o.l)) && !hidden.has(keyProject(o.r)) && (!focusKey || linkHasFocus(o, focusKey)) && (!q || o.text.includes(q)));
   }
   const out = new Map();
   for (const g of visible()) {
