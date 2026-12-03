@@ -81,6 +81,7 @@ svg.drag{cursor:grabbing}
 <select id="dir"><option value="both">Upstream + downstream</option><option value="up">Upstream</option><option value="down">Downstream</option></select>
 <select id="depth"><option value="">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
 </span>
+<select id="cdepth" class="off" title="How far downstream of each matched source consumers are followed"><option value="1" selected>Consumers: direct</option><option value="2">Consumers: depth 2</option><option value="3">Consumers: depth 3</option><option value="4">Consumers: depth 4</option><option value="5">Consumers: depth 5</option><option value="">Consumers: unlimited</option></select>
 <button id="focus" class="off" title="Clear focus"></button>
 <span id="legend"></span><span id="elegend" class="off"><i class="e-declared"></i>dbt dependency<i class="e-exact"></i>match (exact)<i class="e-configured"></i>match (override)<i class="e-pending"></i>match (candidate, pending)</span><span id="stats"></span>
 </div>
@@ -126,10 +127,20 @@ legendEl.addEventListener("click", e => {
 renderLegend();
 
 // ---- data: producer dataset -> consumer project ----
-const consumersOf = new Map();
-for (const [s, t, kind] of D.edges) {
-  if (kind === "declared") (consumersOf.get(s) || consumersOf.set(s, []).get(s)).push(t);
+const forward = new Map();
+for (const [s, t] of D.edges) (forward.get(s) || forward.set(s, []).get(s)).push(t);
+// resources downstream of a source within `limit` hops (null = unlimited), across projects
+function consumersWithin(start, limit) {
+  const dist = new Map([[start, 0]]), q = [start];
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h], d = dist.get(c);
+    if (limit !== null && d >= limit) continue;
+    for (const n of forward.get(c) || []) if (!dist.has(n)) { dist.set(n, d + 1); q.push(n); }
+  }
+  dist.delete(start);
+  return [...dist.keys()].sort(byName);
 }
+const consDepthEl = document.getElementById("cdepth");
 const groups = new Map();
 for (const [p, s, kind, method, status] of D.edges) {
   if (kind !== "match") continue;
@@ -137,16 +148,23 @@ for (const [p, s, kind, method, status] of D.edges) {
   const key = `${prod.p}|${ds}|${cp}`;
   let g = groups.get(key);
   if (!g) groups.set(key, g = {key, pp: prod.p, ds, cp, lk: `P|${prod.p}|${ds}`, rk: `C|${cp}`, rows: []});
-  g.rows.push({p, s, method, status, cons: [...(consumersOf.get(s) || [])].sort(byName)});
+  g.rows.push({p, s, method, status, cons: []});
 }
 const G = [...groups.values()];
 for (const g of G) {
   g.tables = new Set(g.rows.map(r => r.p)).size;
-  g.models = new Set(g.rows.flatMap(r => r.cons)).size;
   g.pending = g.rows.some(r => r.status === "pending");
-  g.text = [g.pp, g.ds, g.cp, ...g.rows.flatMap(r => [D.nodes[r.p].n, ...r.cons.map(i => D.nodes[i].n)])]
-    .join(" ").toLowerCase();
 }
+function applyConsumerDepth() {
+  const limit = consDepthEl.value === "" ? null : +consDepthEl.value;
+  for (const g of G) {
+    g.rows.forEach(r => { r.cons = consumersWithin(r.s, limit); });
+    g.models = new Set(g.rows.flatMap(r => r.cons)).size;
+    g.text = [g.pp, g.ds, g.cp, ...g.rows.flatMap(r => [D.nodes[r.p].n, ...r.cons.map(i => D.nodes[i].n)])]
+      .join(" ").toLowerCase();
+  }
+}
+applyConsumerDepth();
 // project database = most frequent database among its models (sources weigh less)
 const dbOf = (() => {
   const counts = new Map();
@@ -185,7 +203,7 @@ const COLS = [
 ];
 function detail(g) {
   const body = g.rows.slice().sort((a, b) => byName(a.p, b.p)).map(r => {
-    const cons = r.cons.map(i => `<a class="f" data-l="${i}" title="Open lineage">${esc(D.nodes[i].n)}</a> <span class="rel">(${esc(D.nodes[i].d || "?")})</span>`).join("<br>");
+    const cons = r.cons.map(i => `<a class="f" data-l="${i}" title="Open lineage">${esc(D.nodes[i].n)}</a> <span class="rel">(${esc(D.nodes[i].p === g.cp ? D.nodes[i].d || "?" : `${D.nodes[i].p}: ${D.nodes[i].d || "?"}`)})</span>`).join("<br>");
     const st = r.status === "pending" ? `<span class="pending">${esc(r.status)}</span>` : esc(r.status);
     return `<tr><td><a class="f" data-l="${r.p}" title="Open lineage">${esc(D.nodes[r.p].n)}</a></td><td class="rel">${esc(D.nodes[r.s].r || "")}</td>` +
       `<td>${cons || "<em>no consumer</em>"}</td><td>${esc(r.method)} / ${st}</td></tr>`;
@@ -419,6 +437,7 @@ function show() {
   document.querySelector(`input[name="view"][value="${mode}"]`).checked = true;
   levelEl.value = level;
   levelEl.classList.toggle("off", !isGraph);
+  consDepthEl.classList.toggle("off", isLin || isGraph && level === "dataset");
   tableEl.classList.toggle("off", !isTable);
   svg.classList.toggle("off", isTable);
   qEl.classList.toggle("off", isLin);
@@ -432,7 +451,10 @@ function show() {
     if (lin !== null) hash += "&focus=" + encodeURIComponent(N[lin].id);
     if (dirEl.value !== "both") hash += "&dir=" + dirEl.value;
     if (depthEl.value !== "") hash += "&depth=" + depthEl.value;
-  } else if (focusKey !== null) hash += "&focus=" + encodeURIComponent(focusKey);
+  } else {
+    if (focusKey !== null) hash += "&focus=" + encodeURIComponent(focusKey);
+    if (consDepthEl.value !== "1") hash += "&cdepth=" + (consDepthEl.value || "all");
+  }
   if (isGraph && level !== "project") hash += "&level=" + level;
   try { history.replaceState(null, "", hash); } catch (e) { /* not available on every origin */ }
 }
@@ -449,10 +471,15 @@ mqEl.addEventListener("input", () => { const i = resolveNode(mqEl.value); if (i 
 mqEl.addEventListener("change", () => { const i = resolveNode(mqEl.value, true); if (i !== null) openLineage(i); });
 dirEl.addEventListener("change", show);
 depthEl.addEventListener("change", show);
+consDepthEl.addEventListener("change", () => { applyConsumerDepth(); show(); });
 window.addEventListener("resize", () => { if (mode !== "table") show(); });
 
 const params = new URLSearchParams(location.hash.slice(1));
 const wantedView = params.get("view"), wanted = params.get("focus");
+if (["2", "3", "4", "5", "all"].includes(params.get("cdepth"))) {
+  consDepthEl.value = params.get("cdepth") === "all" ? "" : params.get("cdepth");
+  applyConsumerDepth();
+}
 if (wantedView === "graph") mode = "graph";
 if (wantedView === "lineage") {
   mode = "lineage";

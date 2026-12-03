@@ -151,6 +151,10 @@ projects:
 
 - [x] **T61 — Explain terms in `report.html`.** One-sentence help text under each section title and a glossary of the link vocabulary (`exact`, `configured`, `candidate`, `confirmed`, `pending`). Section titles unchanged, text static (deterministic), no external resource. README gets a "The report" section. *Tests*: every section has a help text, glossary lists all five terms, existing `test_report_html_sections_and_escaping` green, byte-identical across two runs.
 
+## M14 — Consumer depth in Table / Graph
+
+- [x] **T62 — Consumer depth selector.** Table and project-level Graph followed only the direct consumers of a matched source; a selector (direct, 2–5, unlimited; `cdepth` in the URL hash) now follows downstream edges across projects. Docs: SPEC §7. *Tests*: selector present, off by default beyond direct, existing view tests green.
+
 ---
 
 ## V2 — to be scoped later

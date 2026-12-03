@@ -150,7 +150,7 @@ The result is deterministic for the same inputs and configuration.
 
 A single file: graph data embedded as JSON, vanilla JS and CSS inline, **no CDN, no server, no network access**. It opens by double-click. It is deterministic for the same inputs and configuration. Project colors (assigned from sorted project names) and the legend are shared by all views; the current view and focus are kept in the URL hash (`#view=<table|graph|lineage>&focus=<key>`, plus `dir=up|down` and `depth=<n>` in the lineage view) so a state can be shared.
 
-**Table view** (existing). One row per *(producer project, producer dataset, consumer project)* built from matching edges: number of produced tables and of consumer models. Columns are sortable; a row expands into the produced tables, their relation, the consuming models and the method / status. Pending candidates are flagged.
+**Table view** (existing). One row per *(producer project, producer dataset, consumer project)* built from matching edges: number of produced tables and of consumer models. Columns are sortable; a row expands into the produced tables, their relation, the consuming models and the method / status. Pending candidates are flagged. A **consumer depth selector** (`direct` by default, 2 to 5, unlimited; `cdepth=<2..5|all>` in the URL hash) sets how far downstream of each matched source consumers are followed, across projects, through dbt and matching edges; the model count, the details and the free-text filter follow it. It also applies to the project level of the Graph view.
 
 **Graph view** (backlog M10, M11). Upstream on the left, downstream on the right, with a **level selector** (`#level=project|dataset`):
 

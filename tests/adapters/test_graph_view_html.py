@@ -48,6 +48,19 @@ def test_graph_view_offers_project_and_dataset_levels_only(tmp_path: Path) -> No
         assert f'<option value="{level}"' not in html
 
 
+def test_graph_view_offers_consumer_depth_selector(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "graph_view.html"
+
+    GraphViewHtmlWriter(path).write(graph, report)
+
+    html = path.read_text(encoding="utf-8")
+    select = re.search(r'<select id="cdepth"[^>]*>(.*?)</select>', html, re.S)
+    assert select
+    assert 'value="1" selected' in select.group(1)
+    assert 'value="">Consumers: unlimited' in select.group(1)
+
+
 def test_graph_view_embeds_intra_project_dependencies(tmp_path: Path) -> None:
     graph, report = sample()
     path = tmp_path / "graph_view.html"
