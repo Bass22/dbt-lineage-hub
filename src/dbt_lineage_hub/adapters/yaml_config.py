@@ -7,6 +7,8 @@ from typing import Any
 
 import yaml
 
+from .gcs_manifest_reader import GCS_SCHEME, split_gcs_uri
+
 SUPPORTED_VERSION = 1
 _CONFIRMED = "confirmed"
 
@@ -87,7 +89,12 @@ def _parse_projects(raw: Any) -> tuple[ProjectConfig, ...]:
         if name in seen:
             raise ConfigError(f"Duplicate project {name!r}")
         seen.add(name)
-        projects.append(ProjectConfig(name, _string(entry["manifest"], f"{where}.manifest")))
+        manifest = _string(entry["manifest"], f"{where}.manifest")
+        if manifest.startswith(GCS_SCHEME) and not split_gcs_uri(manifest):
+            raise ConfigError(
+                f"{where}.manifest: invalid GCS URI {manifest!r} (expected gs://bucket/object)"
+            )
+        projects.append(ProjectConfig(name, manifest))
     return tuple(projects)
 
 

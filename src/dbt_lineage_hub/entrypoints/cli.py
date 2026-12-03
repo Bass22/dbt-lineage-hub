@@ -3,17 +3,19 @@
 import argparse
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
 
 from dbt_lineage_hub.adapters.edges_csv import EdgesCsvWriter
+from dbt_lineage_hub.adapters.gcs_manifest_reader import GcsManifestReader, default_client_factory
 from dbt_lineage_hub.adapters.graph_json import GraphJsonWriter
 from dbt_lineage_hub.adapters.graph_view_html import GraphViewHtmlWriter
 from dbt_lineage_hub.adapters.graphml import GraphMlWriter
 from dbt_lineage_hub.adapters.local_manifest_reader import LocalManifestReader
 from dbt_lineage_hub.adapters.report_html import ReportHtmlWriter
 from dbt_lineage_hub.adapters.report_json import ReportJsonWriter
+from dbt_lineage_hub.adapters.routing_manifest_reader import RoutingManifestReader
 from dbt_lineage_hub.adapters.yaml_config import ConfigError, LineageConfig, load_config
 from dbt_lineage_hub.application.build_lineage import BuildLineage, BuildRequest, ProjectSource
 from dbt_lineage_hub.application.export_lineage import ExportLineage
@@ -26,7 +28,11 @@ EXIT_MANIFEST_FAILED = 1
 EXIT_INVALID_CONFIG = 2
 
 
-def main(argv: Sequence[str] | None = None, stderr: TextIO | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    stderr: TextIO | None = None,
+    gcs_client_factory: Callable[[], Any] = default_client_factory,
+) -> int:
     err = stderr if stderr is not None else sys.stderr
     args = _parser().parse_args(argv)
 
@@ -36,9 +42,11 @@ def main(argv: Sequence[str] | None = None, stderr: TextIO | None = None) -> int
         print(f"error: invalid config: {error}", file=err)
         return EXIT_INVALID_CONFIG
 
-    result = BuildLineage(LocalManifestReader(args.config.resolve().parent)).execute(
-        _request(config)
+    reader = RoutingManifestReader(
+        LocalManifestReader(args.config.resolve().parent),
+        lambda: GcsManifestReader(gcs_client_factory),
     )
+    result = BuildLineage(reader).execute(_request(config))
     out: Path = args.out
     ExportLineage(
         [

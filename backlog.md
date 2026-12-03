@@ -123,12 +123,32 @@ Reference: [SPEC.md](SPEC.md). **Goal**: know who produces our sources and, indi
 - [x] **T51 — Superseded by T52.** A model level was tried in the Graph view and removed: Model lineage already covers it.
 - [x] **T52 — Graph view: project and dataset levels only.** Table and model levels removed; the dataset level aggregates all dependencies (dbt and matching, intra-project included), the project level stays cross-project. *Tests*: only `project` and `dataset` options, intra-project dbt edges embedded, existing tests green.
 
+## M11 — GCS manifest reading
+
+Scope: read manifests from `gs://` URIs. **Out of scope**: writing outputs to GCS (`--out gs://…`) and versioning convention (both stay in V2). **Decision (YAGNI)**: no `storage:` block in the YAML; the URI scheme selects the adapter and authentication relies on ADC (`GOOGLE_APPLICATION_CREDENTIALS`, workload identity, `gcloud auth application-default login`), never on secrets in the config. A `storage.gcs` block (billing project, custom endpoint, `base_uri`) can be added later without breaking `version: 1`.
+
+```yaml
+projects:
+  - name: upstream_project
+    manifest: gs://my-bucket/dbt/upstream/manifest.json
+  - name: consumer_project
+    manifest: manifests/consumer/manifest.json   # local, unchanged
+```
+
+- [x] **T53 — Docs first.** SPEC.md §4: `manifest` accepts a local path or `gs://bucket/object`; ADC authentication; core stays cloud-agnostic. *Done when*: SPEC.md and this section agree.
+- [x] **T54 — Config validation of `gs://` URIs.** `manifest` accepts a local path or a `gs://` URI; `gs://`, `gs://bucket`, `gs://bucket/` → explicit `ConfigError`. *Tests*: valid URI, each invalid shape, local path unchanged.
+- [x] **T55 — `GcsManifestReader`.** `ManifestReader` adapter: split URI, download bytes, `parse_manifest`. Client injected through a lazy factory; `google-cloud-storage` imported lazily with a clear message (`pip install dbt-lineage-hub[gcs]`) when missing. 404, 403, network and invalid manifest → `ManifestReadError`. *Tests*: fake client, no network; one case per error.
+- [x] **T56 — `RoutingManifestReader`.** `gs://` → `GcsManifestReader`, anything else → `LocalManifestReader`; the GCS client is created on the first `gs://` only. *Tests*: routing per scheme, GCS client not created for local-only configs.
+- [x] **T57 — CLI wiring.** `BuildLineage(RoutingManifestReader(...))`, nothing else changes. *Tests*: mixed local + `gs://` config with a fake client; a failing GCS project becomes a `manifest_error` and the others are still processed (exit code `1`).
+- [x] **T58 — Packaging.** Optional extra `gcs = ["google-cloud-storage"]` in `pyproject.toml`, `uv lock`, mypy override for the untyped imports if needed. *Tests*: architecture guard stays green (no cloud import in `domain` / `application`).
+- [x] **T59 — Docs after.** README (config example, extra installation, ADC authentication), AGENTS.md if needed; mark T53–T58 `[x]`. *Done when*: `pytest`, `ruff check`, `ruff format --check` and `mypy` are green; output still byte-identical across two runs.
+
 ---
 
 ## V2 — to be scoped later
 
 - [ ] **Define the deployment target** (constraint: cloud-agnostic, runnable anywhere like Airflow — container + CLI).
-- [ ] Read and write on object storage behind the existing ports (GCS, S3, Azure…), with no dependency in the core.
+- [~] Read and write on object storage behind the existing ports (GCS, S3, Azure…), with no dependency in the core. *Manifest reading on GCS: see M11; writing outputs and other providers remain open.*
 - [ ] Versioning convention for manifests and outputs (`<run-or-commit>`).
 - [ ] Container image and triggering (manual, CI/CD, then event-driven).
 - [ ] Column-level lineage; full web application (server-side, persistent views).

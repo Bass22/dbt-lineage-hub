@@ -95,6 +95,48 @@ def test_missing_config_exits_two(tmp_path: Path) -> None:
     assert code == 2
 
 
+def test_mixed_local_and_gcs_with_failing_gcs_project(tmp_path: Path) -> None:
+    _manifest(tmp_path / "prod.json", {"model.prod.orders": _model("orders")}, {})
+    config = tmp_path / "config.yml"
+    config.write_text(
+        "version: 1\nprojects:\n"
+        "  - {name: prod, manifest: prod.json}\n"
+        "  - {name: cons, manifest: 'gs://bkt/cons.json'}\n"
+        "  - {name: other, manifest: 'gs://bkt/other.json'}\n"
+    )
+    cons = json.dumps(
+        {"metadata": {}, "nodes": {}, "sources": {"source.cons.raw.orders": _source("orders")}}
+    ).encode()
+    blobs = {"cons.json": cons}
+
+    class Blob:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def download_as_bytes(self) -> bytes:
+            if self.name not in blobs:
+                raise ConnectionError("down")
+            return blobs[self.name]
+
+    class Bucket:
+        def blob(self, name: str) -> Blob:
+            return Blob(name)
+
+    class Client:
+        def bucket(self, name: str) -> Bucket:
+            return Bucket()
+
+    err = io.StringIO()
+    code = main(
+        ["build", "--config", str(config), "--out", str(tmp_path / "out")], err, lambda: Client()
+    )
+
+    assert code == 1
+    assert "manifest_error: other" in err.getvalue()
+    assert "manifest_error: cons" not in err.getvalue()
+    assert "2 nodes, 1 edges" in err.getvalue()
+
+
 def test_missing_arguments_is_a_usage_error() -> None:
     with pytest.raises(SystemExit) as exit_info:
         main(["build"], io.StringIO())

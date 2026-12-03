@@ -24,7 +24,7 @@ The output is a **central graph**, not a synthetic `manifest.json` meant to be c
 ### Version 1
 
 - **Table-level** lineage.
-- Runs **locally** through a CLI; manifests and configuration are read from disk, outputs are written to disk.
+- Runs **locally** through a CLI; configuration is read from disk and outputs are written to disk. Manifests are read from disk or from Google Cloud Storage (`gs://`, backlog M11).
 - Several projects, one environment per configuration file.
 - Matching of sources against the physical relations exposed by models, seeds and snapshots.
 - Quality report and graph exports.
@@ -87,7 +87,7 @@ projects:
     manifest: manifests/upstream_project/manifest.json
 
   - name: consumer_project
-    manifest: manifests/consumer_project/manifest.json
+    manifest: gs://my-bucket/dbt/consumer_project/manifest.json
 
 matching:
   allow_unique_database_table_candidate: false
@@ -100,6 +100,8 @@ overrides:
     status: confirmed
     reason: "Validated by the data owner"
 ```
+
+`manifest` is a local path (relative to the config file) or a `gs://bucket/object` URI. The URI scheme selects the reader; there is no storage block. GCS authentication relies on Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS`, workload identity, `gcloud auth application-default login`), never on secrets in the config. The GCS client is an optional extra (`pip install dbt-lineage-hub[gcs]`) used by an adapter only; the core stays cloud-agnostic. An unreadable `gs://` manifest (not found, access denied, network, invalid content) is a `manifest_error` like any other. Writing outputs to GCS is out of scope.
 
 ## 5. Known case: same table, different schema
 

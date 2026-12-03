@@ -107,6 +107,25 @@ def test_load_config_missing_file(tmp_path: Path) -> None:
         load_config(tmp_path / "absent.yaml")
 
 
+def test_gcs_uri_and_local_path_accepted() -> None:
+    content = (
+        "version: 1\nprojects:\n"
+        "  - {name: a, manifest: 'gs://bucket/dbt/a/manifest.json'}\n"
+        "  - {name: b, manifest: b.json}\n"
+    )
+    assert parse_config(content).projects == (
+        ProjectConfig("a", "gs://bucket/dbt/a/manifest.json"),
+        ProjectConfig("b", "b.json"),
+    )
+
+
+@pytest.mark.parametrize("uri", ["gs://", "gs://bucket", "gs://bucket/", "gs:///object.json"])
+def test_invalid_gcs_uri(uri: str) -> None:
+    content = f"version: 1\nprojects:\n  - {{name: a, manifest: '{uri}'}}\n"
+    with pytest.raises(ConfigError, match=r"projects\[0\]\.manifest: invalid GCS URI"):
+        parse_config(content)
+
+
 @pytest.mark.parametrize(
     ("content", "message"),
     [
