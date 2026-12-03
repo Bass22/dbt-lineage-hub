@@ -20,3 +20,4 @@ htmlcov/
 
 # Private data (client manifests, never pushed)
 private/
+out
