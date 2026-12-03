@@ -1,6 +1,39 @@
 # Deployment
 
-Target: a **Cloud Run job** triggered by **Airflow**, reading manifests from GCS and publishing the outputs to GCS. The tool is a batch CLI; there is no server. The container image is a later task (backlog V2).
+Target: a **Cloud Run job** triggered by **Airflow**, reading manifests from GCS and publishing the outputs to GCS. The tool is a batch CLI; there is no server.
+
+## Image
+
+```bash
+docker build -t dbt-lineage-hub .
+docker run --rm dbt-lineage-hub build --help
+# local run, config and manifests mounted read-only, outputs written to ./out
+docker run --rm -v "$PWD:/work/in:ro" -v "$PWD/out:/work/out" dbt-lineage-hub \
+  build --config /work/in/config.yml --out /work/out
+```
+
+- Base `python:3.12-slim`, multi-stage build with uv (`uv sync --locked --no-dev --no-editable --extra gcs`): no dev dependency, no test, no `private/` (excluded by `.dockerignore`).
+- Runs as a non-root user (uid `10001`); `ENTRYPOINT` is `dbt-lineage-hub`, so the arguments are only `build --config … --out …`.
+- The config is **never** baked into the image: mount it (Cloud Run volume from a bucket or secret manager volume) or pass it from the caller. Relative manifest paths in the config resolve against the config file location.
+- No credentials in the image: ADC from the Cloud Run service account.
+
+### Cloud Run job
+
+```bash
+gcloud run jobs create dbt-lineage-hub \
+  --image ghcr.io/<owner>/dbt-lineage-hub:<tag> \
+  --service-account <job-service-account> \
+  --args=build,--config,/config/config.yml,--out,gs://<output-bucket>/lineage/latest
+```
+
+Cloud Run cannot pull from GHCR directly: use an Artifact Registry remote repository for `ghcr.io`, or copy the image to Artifact Registry. In Airflow, override the last `--args` entry per run (`CloudRunExecuteJobOperator` with `overrides`) to set the prefix, for example `gs://<output-bucket>/lineage/{{ ds }}`.
+
+## Release
+
+1. `main` is green (CI builds the image on every pull request without pushing it).
+2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+3. `.github/workflows/release.yml` builds and pushes `ghcr.io/<owner>/dbt-lineage-hub:v0.2.0` and `:latest` using only `GITHUB_TOKEN`.
+4. The package is private by default; keep it private (the repository is private) and grant read access to whoever mirrors it.
 
 ## Command
 

@@ -189,12 +189,21 @@ Scope: `--out gs://bucket[/prefix]` publishes the six outputs to GCS (ADC, `gcs`
   Rules: grant roles at **bucket** level, not project level; one dedicated service account for the job; no `storage.admin`; `objectCreator` alone is not enough (it cannot overwrite). Also documents: the `gcs` extra, the exit codes `0/1/2/3` and what Airflow should do with each, the `--out` prefix convention (`gs://bucket/lineage/{{ ds }}`), and that the outputs contain real project and table names (private bucket only). *Done when*: the file exists and is linked from README and AGENTS.md.
 - [x] **T71 — Docs after.** README (usage, exit codes, link to `docs/deployment.md`), SPEC, AGENTS.md; remove "Writing outputs to GCS is not supported".
 
+## M18 — Container image and release
+
+Scope: a container image running the CLI (Cloud Run job, any container runtime), published to GHCR on a version tag. **Out of scope**: Airflow DAG, Cloud Run job provisioning (infrastructure code), event-driven triggering. **Decisions**: multi-stage build on `python:3.12-slim` with uv and the `gcs` extra; non-root user; `ENTRYPOINT ["dbt-lineage-hub"]` so the job arguments are just `build --config … --out …`; the config is mounted or baked by the caller, never in the image; `.dockerignore` excludes `private/` and everything that is not needed to build.
+
+- [x] **T72 — Docs first.** This section; `docs/deployment.md` gets "Image" and "Release".
+- [x] **T73 — `Dockerfile` and `.dockerignore`.** *Done when*: `docker build` succeeds, `docker run <image> build --help` works, the image contains no `private/`, tests or `.git`, and runs as non-root. *Status*: the `uv sync` step was validated outside Docker (no dev dependency, `gcs` present); the first `docker build` is run by CI (job `image`).
+- [x] **T74 — Release workflow.** `.github/workflows/release.yml`: on tag `v*`, build and push `ghcr.io/<owner>/dbt-lineage-hub:<tag>` (and `latest`), `permissions: packages: write`, no secret other than `GITHUB_TOKEN`. CI also builds the image (no push) on pull requests. *Done when*: the workflow is valid and the tag push publishes the image.
+- [x] **T75 — Docs after.** `docs/deployment.md` (build, run locally, Cloud Run job arguments, release procedure), README, AGENTS.md commands.
+
 ## V2 — to be scoped later
 
-- [ ] **Define the deployment target** (constraint: cloud-agnostic, runnable anywhere like Airflow — container + CLI).
+- [~] **Define the deployment target** — Cloud Run job triggered by Airflow (see M17, M18, `docs/deployment.md`).
 - [~] Read and write on object storage behind the existing ports (GCS, S3, Azure…), with no dependency in the core. *Manifest reading on GCS: see M11; writing outputs on GCS: see M17; other providers remain open.*
 - [ ] Versioning convention for manifests and outputs (`<run-or-commit>`).
-- [ ] Container image and triggering (manual, CI/CD, then event-driven).
+- [~] Container image and triggering (manual, CI/CD, then event-driven). *Image and release: see M18.*
 - [ ] Column-level lineage; full web application (server-side, persistent views).
 
 ## Ideas — data governance backend (not scheduled, to be scoped)

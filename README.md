@@ -21,7 +21,7 @@ uv run --extra gcs dbt-lineage-hub build --config config.yml --out out/
 uv run --extra gcs dbt-lineage-hub build --config config.yml --out gs://my-bucket/lineage/run-1
 ```
 
-`--out` is a local directory or a `gs://bucket[/prefix]` URI. With GCS, the outputs are rendered locally first and uploaded only if all of them are rendered; existing objects with the same name are overwritten. Exit codes: `0` success, `1` at least one `manifest_error`, `2` invalid config or invalid `--out`, `3` outputs could not be written. Required rights and the Cloud Run / Airflow setup: [docs/deployment.md](docs/deployment.md).
+`--out` is a local directory or a `gs://bucket[/prefix]` URI. With GCS, the outputs are rendered locally first and uploaded only if all of them are rendered; existing objects with the same name are overwritten. Exit codes: `0` success, `1` at least one `manifest_error`, `2` invalid config or invalid `--out`, `3` outputs could not be written. Required rights and the Cloud Run / Airflow setup, container image and release: [docs/deployment.md](docs/deployment.md).
 
 ## The report
 

@@ -21,3 +21,17 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run mypy
       - run: uv run pytest
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: dbt-lineage-hub:ci
+      - run: docker run --rm dbt-lineage-hub:ci build --help
+      - run: docker run --rm --entrypoint id dbt-lineage-hub:ci -u | grep -qx 10001
