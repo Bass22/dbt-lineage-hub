@@ -1,6 +1,6 @@
 [project]
 name = "dbt-lineage-hub"
-version = "0.1.0"
+version = "0.1.1"
 description = "Centralized table-level lineage across dbt projects"
 readme = "README.md"
 license = "MIT"
