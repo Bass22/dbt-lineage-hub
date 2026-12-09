@@ -181,9 +181,10 @@ def test_graph_view_opens_on_model_lineage_with_a_start_screen(tmp_path: Path) -
     assert tabs == [("lineage", " checked"), ("table", ""), ("graph", "")]
     assert 'let mode = "lineage"' in html
     assert 'mode = ["table", "graph"].includes(view) ? view : "lineage";' in html
-    # start screen: search, summary and the tables read by the most projects
-    for part in ('id="welcome"', 'id="wsearch"', 'id="wsum"', 'id="wtop"'):
-        assert part in html
+    # T104: with no focus, the lineage of all projects; the tables read by the most projects are the
+    # suggestions of an empty search
+    assert 'id="welcome"' not in html and "function renderOverview() {" in html
+    assert "function suggestDefaults() {" in html
     data = _embedded(html)
     ids = [node["id"] for node in data["nodes"]]
     assert data["top"] and all(ids[i].split(":", 1)[1].startswith("model.") for i in data["top"])
@@ -250,8 +251,8 @@ def test_graph_view_boxes_show_the_project_rather_than_the_database(tmp_path: Pa
     # T95: lineage boxes show the project and schema; the relation, with the database, is on hover
     assert 'el("tspan", {class: "pj", style: `fill:${darker(n.p)}`}, sub)' in html
     assert 'cut(n.r || "no relation", 44)' not in html
-    # start screen entries and Graph project boxes: the project, not the database
-    assert '<b style="color:${darker(n.p)}">${esc(n.p)}</b>' in html
+    # suggestions and Graph project boxes: the project, not the database
+    assert '<span class="pj" style="color:${shared ? "var(--muted)" : darker(n.p)}">' in html
     assert 'if (kind === "C" || kind === "PP") return a;' in html
 
 
@@ -336,3 +337,19 @@ def test_graph_view_lineage_has_three_levels(tmp_path: Path) -> None:
     assert "let trail = {};" in html
     # the level and the box opened are kept in the URL
     assert 'hash += "&in=" + encodeURIComponent(`${foc.inLevel}:${foc.in}`);' in html
+
+
+def test_graph_view_starts_on_the_lineage_of_all_projects(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # T104: no start screen; every linked project in layers, the others underneath
+    assert '<section id="welcome"' not in html
+    assert "function renderOverview() {" in html and "Not linked to any other project" in html
+    # the level switch stays, on Projects: the other levels need a focus
+    assert 'r.disabled = home && r.value !== "project";' in html
+    # an empty search lists the tables read by the most projects
+    assert "if (!q) { suggestDefaults(); return; }" in html
