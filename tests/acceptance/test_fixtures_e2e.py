@@ -150,3 +150,17 @@ def test_model_lineage_view_shows_cross_project_dependencies(tmp_path: Path) -> 
 
     assert reached_producers
     assert {nodes[i]["p"] for i in reached_producers} == {"upstream"}
+
+
+def test_model_lineage_view_merges_exact_matches_on_fixtures(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    assert _build(FIXTURES / "config.yml", out) == 0
+    data = _embedded((out / "graph_view.html").read_text("utf-8"))
+    nodes, edges = data["nodes"], data["edges"]
+
+    exact = [(up, down) for up, down, kind, method, *_ in edges if method == "exact"]
+    assert exact
+    for up, down in exact:
+        assert nodes[down]["m"] == up
+        assert nodes[down]["t"] == "source" and nodes[down]["p"] != nodes[up]["p"]
+    assert sum(node["m"] is not None for node in nodes) == len(exact)
