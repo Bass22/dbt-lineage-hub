@@ -76,9 +76,9 @@ def test_graph_view_legend_toggle_filters_table_and_graph(tmp_path: Path) -> Non
         "hidden.has(s.dataset.p) ? hidden.delete(s.dataset.p) : hidden.add(s.dataset.p);\n  show();"
         in html
     )
-    # the legend follows the view: projects of the view, hidden ones, and an "All projects" button
-    assert 'id="legendall"' in html and "function presentProjects()" in html
-    assert "renderGraph();\n  renderLegend();" in html
+    # the legend follows the view (its projects and the hidden ones), measured after the focus chip
+    assert "function presentProjects()" in html
+    assert "✕`;\n  renderLegend();" in html
 
 
 # T66
@@ -253,3 +253,18 @@ def test_graph_view_boxes_show_the_project_rather_than_the_database(tmp_path: Pa
     # start screen entries and Graph project boxes: the project, not the database
     assert '<b style="color:${darker(n.p)}">${esc(n.p)}</b>' in html
     assert 'if (kind === "C" || kind === "PP") return a;' in html
+
+
+def test_graph_view_legend_is_one_line_with_the_rest_behind_more(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # T96: one line; the projects that do not fit behind "+N", which opens the full list
+    assert "#legend{display:flex;flex:0 1 auto;flex-wrap:nowrap;" in html
+    assert 'id="legendmore"' in html and 'id="legendpanel"' in html and 'id="lpq"' in html
+    assert "function renderPanel()" in html and "legendall" not in html
+    # the line and shape legend folds into a "Key" button when the row is too narrow
+    assert 'id="keybtn"' in html and 'row.classList.toggle("foldkey", fold);' in html

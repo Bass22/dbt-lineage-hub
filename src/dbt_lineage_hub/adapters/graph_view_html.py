@@ -26,6 +26,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .brand{margin-right:4px;padding:2px 4px;border-radius:6px;color:inherit;font-size:14px;white-space:nowrap;text-decoration:none;transition:background .15s}
 .brand:hover{background:var(--soft)}
 .brand span{color:var(--muted);font-weight:400}
+#bar .row+.row{position:relative;flex-wrap:nowrap}
 .seg{display:inline-flex;padding:2px;border-radius:8px;background:#e9ecf1}
 .seg label{position:relative}
 .seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
@@ -54,14 +55,32 @@ input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-s
 #msug li.more:hover{background:none}
 #lctl{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:8px 10px}
 #stats{margin-left:auto;color:var(--muted);white-space:nowrap}
-#legend{display:flex;flex-wrap:wrap;gap:6px}
-#legend button{display:inline-flex;align-items:center;height:24px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:inherit;font:inherit;font-size:12px;cursor:pointer;transition:opacity .15s,background .15s}
-#legend button:hover{background:var(--soft)}
+#legend{display:flex;flex:0 1 auto;flex-wrap:nowrap;gap:6px;min-width:0;overflow:hidden}
+#legend button,#legendmore,#keybtn{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:inherit;font:inherit;font-size:12px;cursor:pointer;transition:opacity .15s,background .15s}
+#legend button:hover,#legendmore:hover,#keybtn:hover{background:var(--soft)}
 #legend button.hid{opacity:.45;text-decoration:line-through}
-#legend button.away{display:none}
-#legend #legendall{border-style:dashed;color:var(--muted)}
+#legend button.cut{display:none}
+#legendmore,#keybtn{border-style:dashed!important;color:var(--muted)!important}
+#keybtn{margin-left:auto}
+#legendpanel{left:14px;display:flex;flex-direction:column;width:min(330px,calc(100vw - 28px));max-height:min(62vh,520px);padding:8px}
+#lpq{width:100%;margin-bottom:6px}
+#lplist{overflow:auto}
+#lplist h3{margin:8px 6px 4px;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+.lp{display:flex;align-items:center;gap:6px;padding:0 4px;border-radius:6px}
+.lp:hover{background:var(--soft)}
+.lp button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.lpt{display:flex;flex:1;align-items:center;min-width:0;padding:5px 2px;text-align:left}
+.lpt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lp.hid .lpt{opacity:.45;text-decoration:line-through}
+.lpn{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.lpo{padding:2px 6px;border-radius:5px;color:var(--accent)!important;font-size:12px!important;opacity:0}
+.lp:hover .lpo,.lpo:focus-visible{opacity:1}
+#lpall{margin-top:6px;padding:6px;border:1px solid var(--line)!important;border-radius:6px;background:none;color:inherit;font:inherit;cursor:pointer}
 .chip{display:inline-block;flex:none;width:10px;height:10px;margin-right:6px;border-radius:3px}
-#elegend{display:flex;flex-wrap:wrap;gap:4px 14px;padding-left:12px;border-left:1px solid var(--line);color:var(--muted);font-size:12px}
+#elegend{display:flex;flex:none;flex-wrap:nowrap;gap:4px 14px;padding-left:12px;border-left:1px solid var(--line);color:var(--muted);font-size:12px}
+.foldkey #elegend{display:none}
+.foldkey #elegend.open{display:flex;right:14px;flex-direction:column;gap:7px;padding:12px 14px;border-left:1px solid var(--line)}
+.foldkey #elegend.open .tsep{padding:7px 0 0;border-left:0;border-top:1px solid var(--line)}
 #elegend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 #elegend i{width:22px;border-top:3px solid}
 #elegend i.e-pending{border-top-style:dashed}
@@ -171,7 +190,10 @@ svg.drag{cursor:grabbing}
 </div>
 <div class="row">
 <span id="legend"></span>
+<button id="legendmore" type="button" class="off" aria-expanded="false" aria-controls="legendpanel"></button>
+<div id="legendpanel" class="pop off" role="dialog" aria-label="Projects"><input id="lpq" type="search" placeholder="Find a project" aria-label="Find a project"><div id="lplist"></div><button id="lpall" type="button">Show every project</button></div>
 <span id="elegend" class="off"><span><i class="e-declared"></i>dbt dependency</span><span><i class="e-exact"></i>match (exact)</span><span><i class="e-configured"></i>match (override)</span><span><i class="e-pending"></i>match (candidate, pending)</span><span class="tsep"><i class="t"></i>model</span><span><i class="t t-source"></i>source</span><span><i class="t t-seed"></i>seed</span><span><i class="t t-both"></i>model read as a source</span><span>◷ snapshot</span></span>
+<button id="keybtn" type="button" class="off" aria-expanded="false" title="Lines and shapes">Key</button>
 <button id="focus" class="off" type="button" title="Clear focus"></button>
 </div>
 </header>
@@ -218,33 +240,110 @@ function el(tag, attrs, parent) {
 // message shown in place of an empty view ("" hides it)
 function hint(text) { hintEl.textContent = text; hintEl.classList.toggle("off", !text); }
 const clearDim = () => vp.querySelectorAll(".dim").forEach(e => e.classList.remove("dim"));
-const legendEl = document.getElementById("legend");
+const legendEl = document.getElementById("legend"), moreEl = document.getElementById("legendmore");
+const panelEl = document.getElementById("legendpanel"), lpqEl = document.getElementById("lpq"), lplistEl = document.getElementById("lplist");
+const keyBtnEl = document.getElementById("keybtn");
 const hidden = new Set();
-legendEl.innerHTML = projects.map(p => `<button type="button" data-p="${esc(p)}" title="Show / hide this project">${chip(p)}${esc(p)}</button>`).join("")
-  + `<button type="button" id="legendall" title="List every project, or only those of this view"></button>`;
-// the legend lists the projects of the current view (and hidden ones, to bring them back); "All" lists every project
-let legendAll = false, lineageProjects = new Set();
+legendEl.innerHTML = projects.map(p => `<button type="button" data-p="${esc(p)}" title="Show / hide this project">${chip(p)}${esc(p)}</button>`).join("");
+const legendBtn = new Map([...legendEl.children].map(b => [b.dataset.p, b]));
+// projects of the current view with their weight (lineage boxes, graph links, table rows)
+let lineageProjects = new Map();
+const tally = list => list.reduce((m, p) => m.set(p, (m.get(p) || 0) + 1), new Map());
 function presentProjects() {
-  if (mode === "table") return new Set(visible().flatMap(g => [g.pp, g.cp]));
-  if (mode === "graph") return new Set(graphLinks().flatMap(o => [keyProject(o.l), keyProject(o.r)]));
+  if (mode === "table") return tally(visible().flatMap(g => [g.pp, g.cp]));
+  if (mode === "graph") return tally(graphLinks().flatMap(o => [keyProject(o.l), keyProject(o.r)]));
   return lineageProjects;
 }
+const byWeight = present => (a, b) => (present.get(b) || 0) - (present.get(a) || 0) || a.localeCompare(b);
+// one line: the projects of the view (and hidden ones, to bring them back) as long as they fit, in
+// alphabetical order when all fit, otherwise the most present first and "+N" for the rest; the line
+// and shape legend folds into a "Key" button when the row is too narrow for it
 function renderLegend() {
-  const present = presentProjects();
-  let away = 0;
-  for (const b of legendEl.querySelectorAll("button[data-p]")) {
-    const p = b.dataset.p, out = !legendAll && !present.has(p) && !hidden.has(p);
+  const present = presentProjects(), row = row2El;
+  const listed = projects.filter(p => present.has(p) || hidden.has(p));
+  for (const p of listed) {
+    const b = legendBtn.get(p);
+    b.classList.remove("cut");
     b.classList.toggle("hid", hidden.has(p));
-    b.classList.toggle("away", out);
     b.setAttribute("aria-pressed", !hidden.has(p));
-    if (out) away++;
   }
-  const all = document.getElementById("legendall");
-  all.textContent = legendAll ? "Only this view" : `All projects (${projects.length})`;
-  all.classList.toggle("away", !legendAll && away === 0);
+  legendEl.replaceChildren(...listed.map(p => legendBtn.get(p)));
+  // "All projects (N)" shows when the view does not list every project: measured with the rest of the row
+  const others = listed.length < projects.length;
+  moreEl.textContent = `All projects (${projects.length})`;
+  moreEl.classList.toggle("off", !others);
+  const keyShown = !elegendEl.classList.contains("off"), focusW = focusEl.classList.contains("off") ? 0 : focusEl.offsetWidth + 10;
+  const moreW = others ? moreEl.offsetWidth + 6 : 0;
+  row.classList.remove("foldkey");
+  const fold = keyShown && legendEl.scrollWidth + moreW + 10 + elegendEl.scrollWidth + focusW > row.clientWidth - 28;
+  row.classList.toggle("foldkey", fold);
+  keyBtnEl.classList.toggle("off", !fold);
+  if (!fold) closeKey();
+  let cut = 0;
+  const cutOverflow = () => {
+    const end = legendEl.getBoundingClientRect().right + 0.5;
+    let n = 0;
+    for (const b of legendEl.children) if (!b.classList.contains("cut") && b.getBoundingClientRect().right > end) { b.classList.add("cut"); n++; }
+    return n;
+  };
+  if (legendEl.scrollWidth > legendEl.clientWidth + 1) {
+    const order = byWeight(present);
+    legendEl.replaceChildren(...listed.sort((a, b) => hidden.has(a) - hidden.has(b) || order(a, b)).map(p => legendBtn.get(p)));
+    moreEl.textContent = "+999"; moreEl.classList.remove("off");
+    cut = cutOverflow();
+    // every chip fits next to "+N" but not next to "All projects (N)": a shorter label
+    if (cut === 0) { moreEl.textContent = `All (${projects.length})`; cut = cutOverflow(); }
+  }
+  if (cut > 0) moreEl.textContent = `+${cut}`;
+  moreEl.title = cut > 0 ? `${cut} more projects in this view, and every other project` : "Every project, not only those of this view";
+  moreEl.classList.toggle("off", cut === 0 && !others);
+  if (!panelEl.classList.contains("off")) renderPanel();
 }
+// the full list: projects of this view (most present first), then the others; a search when there are many
+function renderPanel() {
+  const present = presentProjects(), q = lpqEl.value.trim().toLowerCase(), match = p => !q || p.toLowerCase().includes(q);
+  const unit = mode === "lineage" ? "boxes" : mode === "graph" ? "links" : "rows";
+  const line = p => `<div class="lp${hidden.has(p) ? " hid" : ""}" data-p="${esc(p)}"><button type="button" class="lpt" title="Show / hide">${chip(p)}<span>${esc(p)}</span></button>`
+    + (present.has(p) ? `<span class="lpn" title="${unit} in this view">${present.get(p)}</span>` : "") + `<button type="button" class="lpo" title="Hide every other project">only</button></div>`;
+  const inView = [...present.keys()].filter(match).sort(byWeight(present)), others = projects.filter(p => !present.has(p) && match(p));
+  lplistEl.innerHTML = (inView.length ? `<h3>In this view (${inView.length})</h3>` + inView.map(line).join("") : "")
+    + (others.length ? `<h3>Other projects (${others.length})</h3>` + others.map(line).join("") : "")
+    + (inView.length || others.length ? "" : `<p class="rel">No project matches.</p>`);
+  lpqEl.classList.toggle("off", projects.length <= 12);
+  document.getElementById("lpall").classList.toggle("off", !hidden.size);
+}
+function openPanel(open) {
+  panelEl.classList.toggle("off", !open);
+  moreEl.setAttribute("aria-expanded", open);
+  if (open) { lpqEl.value = ""; renderPanel(); if (projects.length > 12) lpqEl.focus({preventScroll: true}); }
+}
+function closeKey() { elegendEl.classList.remove("open", "pop"); keyBtnEl.setAttribute("aria-expanded", false); }
+moreEl.addEventListener("click", () => openPanel(panelEl.classList.contains("off")));
+lpqEl.addEventListener("input", renderPanel);
+lplistEl.addEventListener("click", e => {
+  const line = e.target.closest(".lp");
+  if (!line) return;
+  const p = line.dataset.p;
+  if (e.target.closest(".lpo")) { hidden.clear(); projects.forEach(o => { if (o !== p) hidden.add(o); }); }
+  else hidden.has(p) ? hidden.delete(p) : hidden.add(p);
+  show();
+});
+document.getElementById("lpall").addEventListener("click", () => { hidden.clear(); show(); });
+keyBtnEl.addEventListener("click", () => {
+  if (elegendEl.classList.contains("open")) { closeKey(); return; }
+  elegendEl.classList.add("open", "pop"); keyBtnEl.setAttribute("aria-expanded", true);
+});
+// the pop-ups close on a click elsewhere or on Escape
+document.addEventListener("click", e => {
+  if (!panelEl.classList.contains("off") && !e.target.closest("#legendpanel, #legendmore")) openPanel(false);
+  if (elegendEl.classList.contains("open") && !e.target.closest("#elegend, #keybtn")) closeKey();
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (!panelEl.classList.contains("off")) { openPanel(false); moreEl.focus(); }
+  if (elegendEl.classList.contains("open")) { closeKey(); keyBtnEl.focus(); }
+});
 legendEl.addEventListener("click", e => {
-  if (e.target.closest("#legendall")) { legendAll = !legendAll; renderLegend(); return; }
   const s = e.target.closest("button[data-p]");
   if (!s) return;
   hidden.has(s.dataset.p) ? hidden.delete(s.dataset.p) : hidden.add(s.dataset.p);
@@ -651,7 +750,7 @@ function renderLineage() {
   hint("");
   if (lin === null) {
     statsEl.textContent = "";
-    lineageProjects = new Set();
+    lineageProjects = new Map();
     return;
   }
   const focus = R(lin), adj = lineageAdjacency();
@@ -670,7 +769,7 @@ function renderLineage() {
     cols.get(l).sort((a, b) => N[a].p.localeCompare(N[b].p) || N[a].n.localeCompare(N[b].n) || N[a].id.localeCompare(N[b].id))
       .forEach((i, r) => pos.set(i, [(l - lv[0]) * COLW, r * LROW]));
   }
-  lineageProjects = new Set([...pos.keys()].flatMap(i => [N[i].p, ...mergedReaders(i)]));
+  lineageProjects = tally([...pos.keys()].flatMap(i => [N[i].p, ...mergedReaders(i)]));
   const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map(), drawn = new Set();
   let links = 0, merged = 0;
   for (const e of E) {
@@ -779,9 +878,9 @@ function show() {
   lctlEl.classList.toggle("off", !isLin);
   elegendEl.classList.toggle("off", !isLin || home);
   if (isTable) renderTable(); else if (isLin) renderLineage(); else renderGraph();
-  renderLegend();
   focusEl.classList.toggle("off", isLin || focusKey === null);
   if (!isLin && focusKey !== null) focusEl.textContent = `Focus: ${labelOf(focusKey)} ✕`;
+  renderLegend();
   let hash = "#view=" + mode;
   if (isLin) {
     if (lin !== null) hash += "&focus=" + encodeURIComponent(N[lin].id);
@@ -840,7 +939,7 @@ mqEl.addEventListener("blur", () => { closeSugg(); if (lin !== null && !mqEl.val
 dirEl.addEventListener("change", show);
 depthEl.addEventListener("change", show);
 consDepthEl.addEventListener("change", () => { applyConsumerDepth(); show(); });
-window.addEventListener("resize", () => { if (mode !== "table") show(); });
+window.addEventListener("resize", () => { if (mode !== "table") show(); else renderLegend(); });
 
 // the URL hash holds the state: read at load and on Back / Forward
 function applyHash() {
