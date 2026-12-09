@@ -135,6 +135,10 @@ svg.drag{cursor:grabbing}
 .duo .box{stroke:none!important}
 .focus .half{stroke-width:3.6}
 .lnode .more{font-size:10px;fill:var(--muted);text-anchor:end}
+.expand{cursor:pointer}
+.expand rect{fill:var(--panel);stroke:var(--dep);stroke-width:1.2;transition:fill .15s}
+.expand:hover rect{fill:var(--soft);stroke:var(--accent)}
+.lnode .expand text{font-size:10px;font-weight:600;fill:var(--muted);text-anchor:middle}
 .edge{fill:none;stroke:var(--ok);opacity:.7;transition:opacity .15s}
 .edge.pending{stroke:var(--warn);stroke-dasharray:6 4}
 .lbl{font-size:11px;font-weight:600;fill:#14532d;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;pointer-events:none;transition:opacity .15s}
@@ -183,7 +187,7 @@ svg.drag{cursor:grabbing}
 <span id="lctl" class="off">
 <span id="mqwrap"><input id="mq" type="search" placeholder="Search a model, source, table or project" aria-label="Model" role="combobox" aria-expanded="false" aria-controls="msug" aria-autocomplete="list" autocomplete="off"><ul id="msug" class="pop off" role="listbox" aria-label="Matching nodes"></ul></span>
 <select id="dir" aria-label="Direction"><option value="both">Upstream + downstream</option><option value="up">Upstream</option><option value="down">Downstream</option></select>
-<select id="depth" aria-label="Depth"><option value="">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+<select id="depth" aria-label="Depth"><option value="">Depth: auto</option><option value="all">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
 </span>
 <select id="cdepth" class="off" title="How far downstream of each matched source consumers are followed" aria-label="Consumer depth"><option value="1" selected>Consumers: direct</option><option value="2">Consumers: depth 2</option><option value="3">Consumers: depth 3</option><option value="4">Consumers: depth 4</option><option value="5">Consumers: depth 5</option><option value="">Consumers: unlimited</option></select>
 <span id="stats"></span>
@@ -645,6 +649,20 @@ N.forEach(n => nameCount.set(n.n, (nameCount.get(n.n) || 0) + 1));
 const nodeLabel = i => nameCount.get(N[i].n) > 1 ? `${N[i].n} (${sharedExt(R(i)) ? "external" : N[i].p})` : N[i].n;
 const mqEl = document.getElementById("mq"), dirEl = document.getElementById("dir"), depthEl = document.getElementById("depth");
 let lin = null, pushNext = false;
+// boxes whose next level is shown past the depth (reset with the model); the box kept in place after a click
+let opened = new Set(), keepAt = null;
+// automatic depth: the whole lineage up to AUTO_MAX boxes, otherwise the most levels within it (at least 1)
+const AUTO_MAX = 60;
+function autoDepth(...walks) {
+  const perLevel = [];
+  for (const w of walks) for (const k of w.values()) perLevel[k] = (perLevel[k] || 0) + 1;
+  let total = -1;  // the focus is in both walks
+  for (let k = 0; k < perLevel.length; k++) {
+    total += perLevel[k] || 0;
+    if (total > AUTO_MAX) return Math.max(1, k - 1);
+  }
+  return null;
+}
 // a project name in a darker shade of its color, readable as text
 const darker = p => `color-mix(in oklab, ${color(p)} 62%, #1c2330)`;
 const schemaOf = n => n.d ? n.d.slice(n.d.indexOf(".") + 1) : "";
@@ -716,12 +734,12 @@ function lineageAdjacency() {
   }
   return adjacency = {up: lup, down: ldown};
 }
-// mirrors traverse(..., merged=merge_map(edges)) in domain/lineage_view.py: keep both in sync
-function lineageWalk(start, adj, limit) {
+// mirrors traverse(..., merged=LineageView.merged, opened=...) in domain/lineage_view.py: keep both in sync
+function lineageWalk(start, adj, limit, open) {
   const dist = new Map([[start, 0]]), q = [start];
   for (let h = 0; h < q.length; h++) {
     const c = q[h], d = dist.get(c);
-    if (limit !== null && d >= limit) continue;
+    if (limit !== null && d >= limit && !open.has(c)) continue;
     for (const n of adj[c]) if (!dist.has(n)) { dist.set(n, d + 1); q.push(n); }
   }
   return dist;
@@ -763,10 +781,14 @@ function renderLineage() {
     lineageProjects = new Map();
     return;
   }
-  const focus = R(lin), adj = lineageAdjacency();
-  const limit = depthEl.value === "" ? null : +depthEl.value, d = dirEl.value;
-  const upD = d === "down" ? new Map([[focus, 0]]) : lineageWalk(focus, adj.up, limit);
-  const downD = d === "up" ? new Map([[focus, 0]]) : lineageWalk(focus, adj.down, limit);
+  const focus = R(lin), adj = lineageAdjacency(), d = dirEl.value, none = new Set(), alone = new Map([[focus, 0]]);
+  const upAll = d === "down" ? alone : lineageWalk(focus, adj.up, null, none);
+  const downAll = d === "up" ? alone : lineageWalk(focus, adj.down, null, none);
+  const limit = depthEl.value === "all" ? null : depthEl.value === "" ? autoDepth(upAll, downAll) : +depthEl.value;
+  depthEl.options[0].textContent = depthEl.value === "" ? `Depth: auto (${limit === null ? "all" : limit})` : "Depth: auto";
+  const upD = limit === null ? upAll : d === "down" ? alone : lineageWalk(focus, adj.up, limit, opened);
+  const downD = limit === null ? downAll : d === "up" ? alone : lineageWalk(focus, adj.down, limit, opened);
+  const total = new Set([...upAll.keys(), ...downAll.keys()]).size;
   const column = new Map();
   for (const [i, k] of upD) column.set(i, -k);
   for (const [i, k] of downD) if (!column.has(i) || k <= -column.get(i)) column.set(i, k);
@@ -836,16 +858,42 @@ function renderLineage() {
     });
     g.addEventListener("mouseleave", clearDim);
     g.addEventListener("click", () => { if (!moved) openLineage(i); });
+    // hidden neighbours on the outer side: "+k", a click shows the next level of that branch only
+    const level = column.get(i), sides = level < 0 ? [-1] : level > 0 ? [1] : [d === "down" ? 0 : -1, d === "up" ? 0 : 1];
+    for (const side of sides.filter(Boolean)) {
+      const k = [...(side < 0 ? adj.up : adj.down)[i]].filter(n => !pos.has(n) && shown(n)).length;
+      if (!k) continue;
+      const w = 16 + 7 * String(k).length, b = el("g", {class: "expand", transform: `translate(${side < 0 ? -w / 2 - 6 : LNW + w / 2 + 6},${LNH / 2})`}, g);
+      el("rect", {x: -w / 2, y: -9, width: w, height: 18, rx: 9}, b);
+      el("text", {y: 3.5}, b).textContent = `+${k}`;
+      el("title", {}, b).textContent = `${k} more ${side < 0 ? "upstream" : "downstream"}: show the next level`;
+      b.addEventListener("click", e => {
+        e.stopPropagation();
+        if (moved) return;
+        opened.add(i); keepAt = [i, x, y, side];
+        show();
+      });
+    }
     els.set(i, g);
   }
-  statsEl.textContent = `${pos.size} nodes, ${links} links` + (merged ? `, ${merged} merged` : "");
+  statsEl.textContent = (pos.size < total ? `${pos.size} of ${total} nodes` : `${pos.size} nodes`) + `, ${links} links` + (merged ? `, ${merged} merged` : "");
   vp.classList.remove("anim");
-  // readable zoom around the focused node rather than a tiny overview; "Fit" shows everything
-  const [fx, fy] = pos.get(focus);
-  fitView(maxZoom(), 0.85, [fx + LNW / 2, fy + LNH / 2]);
+  if (keepAt && pos.has(keepAt[0])) {
+    // an opened branch keeps the clicked box where it was on screen, then pans just enough to show the new level
+    const [kx, ky] = pos.get(keepAt[0]), width = svg.getBoundingClientRect().width, colX = kx + keepAt[3] * COLW;
+    view.x += (keepAt[1] - kx) * view.k; view.y += (keepAt[2] - ky) * view.k;
+    const left = view.x + colX * view.k, right = view.x + (colX + LNW) * view.k;
+    if (left < 44) view.x += 44 - left; else if (right > width - 44) view.x -= right - width + 44;
+    apply();
+  } else {
+    // readable zoom around the focused node rather than a tiny overview; "Fit" shows everything
+    const [fx, fy] = pos.get(focus);
+    fitView(maxZoom(), 0.85, [fx + LNW / 2, fy + LNH / 2]);
+  }
+  keepAt = null;
 }
 function openLineage(i) {
-  lin = i; mode = "lineage"; pushNext = true; show();
+  lin = i; mode = "lineage"; opened = new Set(); pushNext = true; show();
 }
 
 // ---- start screen (Model lineage with no model selected) ----
@@ -915,7 +963,7 @@ focusEl.addEventListener("click", () => { focusKey = null; pushNext = true; show
 // the title goes back to the start screen
 document.getElementById("home").addEventListener("click", e => {
   e.preventDefault();
-  lin = null; mode = "lineage"; mqEl.value = ""; closeSugg(); pushNext = true; show();
+  lin = null; mode = "lineage"; mqEl.value = ""; opened = new Set(); closeSugg(); pushNext = true; show();
   mqEl.focus({preventScroll: true});
 });
 qEl.addEventListener("input", show);
@@ -950,8 +998,8 @@ msugEl.addEventListener("click", e => {
   if (li) { closeSugg(); openLineage(+li.dataset.i); }
 });
 mqEl.addEventListener("blur", () => { closeSugg(); if (lin !== null && !mqEl.value.trim()) mqEl.value = nodeLabel(lin); });
-dirEl.addEventListener("change", show);
-depthEl.addEventListener("change", show);
+dirEl.addEventListener("change", () => { opened = new Set(); show(); });
+depthEl.addEventListener("change", () => { opened = new Set(); show(); });
 consDepthEl.addEventListener("change", () => { applyConsumerDepth(); show(); });
 window.addEventListener("resize", () => { if (mode !== "table") show(); else renderLegend(); });
 
@@ -964,7 +1012,8 @@ function applyHash() {
     lin = i >= 0 ? i : null;
     if (lin === null) mqEl.value = "";
     dirEl.value = ["up", "down"].includes(params.get("dir")) ? params.get("dir") : "both";
-    depthEl.value = ["1", "2", "3", "4", "5"].includes(params.get("depth")) ? params.get("depth") : "";
+    depthEl.value = ["1", "2", "3", "4", "5", "all"].includes(params.get("depth")) ? params.get("depth") : "";
+    opened = new Set();
     return;
   }
   const cd = params.get("cdepth"), cdv = ["2", "3", "4", "5", "all"].includes(cd) ? (cd === "all" ? "" : cd) : "1";

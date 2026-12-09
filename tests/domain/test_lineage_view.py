@@ -227,6 +227,17 @@ def test_traverse_with_merge_map_counts_merged_matches_as_no_level() -> None:
     assert traverse(edges, s_b, Direction.UPSTREAM, None, merged) == {a}
 
 
+def test_traverse_opened_nodes_show_their_next_level_past_the_depth() -> None:
+    (a, _, b, s_c, c, sibling), edges = _chain()
+    merged = merge_map(edges)
+
+    assert traverse(edges, a, Direction.DOWNSTREAM, 1, merged) == {a, b, sibling}
+    # a branch opened in the view: its next level is shown, the others stay cut
+    assert traverse(edges, a, Direction.DOWNSTREAM, 1, merged, opened={b}) == {a, b, sibling, c}
+    # an opened merged source stands for its box
+    assert traverse(edges, c, Direction.UPSTREAM, 1, merged, opened={s_c}) == {c, b, a}
+
+
 def test_most_read_ranks_tables_by_reading_projects() -> None:
     wide, narrow, tie = model("p", "wide"), model("p", "narrow"), model("p", "tie")
     pending = Edge(
