@@ -99,7 +99,7 @@ The report may contain real project and table names: keep it out of version cont
 
 ## The interactive view
 
-`graph_view.html` is a single file that opens by double-click (no server, no network access). The first toolbar row switches between three views and holds their controls; the second row is the project legend (click a project to hide it) and the current focus.
+`graph_view.html` is a single file that opens by double-click (no server, no network access). The first toolbar row switches between three views and holds their controls; the second row is the project legend and the current focus. The legend lists the projects of the current view: click one to hide it, or `All projects (N)` to list them all. Every project has its own color, and projects that appear together get the most different ones.
 
 - **Table**: one row per producer project, producer dataset and consumer project. Click a row to expand the produced tables and their consumers; click a project or dataset to focus on it.
 - **Graph**: producers on the left, consumers on the right, at project or dataset level. Click a node to focus on it, hover it to highlight its links.

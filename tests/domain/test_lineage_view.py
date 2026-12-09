@@ -1,4 +1,6 @@
+import math
 import re
+from itertools import combinations
 
 from dbt_lineage_hub.domain.edge import Edge, EdgeKind, MatchMethod, MatchStatus
 from dbt_lineage_hub.domain.graph import LineageGraph
@@ -6,22 +8,64 @@ from dbt_lineage_hub.domain.ids import NodeId, ProjectId
 from dbt_lineage_hub.domain.lineage_view import (
     PALETTE,
     Direction,
+    _oklab,
     build_lineage_view,
     merge_map,
     project_colors,
+    project_links,
     traverse,
 )
 from dbt_lineage_hub.domain.node import Node
 from tests.builders import declared, match, model, source
 
 
-def test_palette_is_stable_and_distinct_per_project() -> None:
-    projects = [ProjectId(f"p{i:02}") for i in range(20)]
+def _distance(a: str, b: str) -> float:
+    return math.dist(_oklab(a), _oklab(b))
+
+
+def test_every_project_has_its_own_stable_color() -> None:
+    projects = [ProjectId(f"p{i:02}") for i in range(40)]
     colors = project_colors(projects)
     assert colors == project_colors(reversed(projects))
     assert len(set(colors.values())) == len(projects)
-    assert [colors[p] for p in projects[:8]] == list(PALETTE)
+    # the 30 palette colors come first, then generated hues
+    assert set(PALETTE) == {c for c in colors.values() if c.startswith("#")}
     assert all(re.fullmatch(r"#[0-9a-f]{6}|hsl\(\d+,55%,48%\)", c) for c in colors.values())
+
+
+def test_projects_seen_together_get_far_apart_colors() -> None:
+    hub, readers = ProjectId("hub"), [ProjectId(f"r{i}") for i in range(5)]
+    links = {frozenset((hub, r)): 3 for r in readers}
+    links |= {frozenset((a, b)): 1 for a, b in combinations(readers, 2)}
+    unrelated = [ProjectId(f"a{i:02}") for i in range(20)]
+
+    colors = project_colors([hub, *readers, *unrelated], links)
+
+    assert colors[hub] == PALETTE[0]  # the most linked project is served first
+    together = [colors[p] for p in (hub, *readers)]
+    assert min(_distance(a, b) for a, b in combinations(together, 2)) >= 0.16
+    assert len(set(colors.values())) == 26
+    # without the links, the same six projects would get closer colors
+    alone = project_colors([hub, *readers, *unrelated])
+    apart = [alone[p] for p in (hub, *readers)]
+    assert min(_distance(a, b) for a, b in combinations(apart, 2)) < 0.16
+
+
+def test_project_links_count_matches_and_tables_read_together() -> None:
+    prod, items = model("prod", "orders"), model("prod", "items")
+    a, b, own = source("a", "orders"), source("b", "orders"), source("prod", "items")
+    report = model("a", "report")
+    graph = LineageGraph(
+        [prod, items, a, b, own, report],
+        [match(prod, a), match(prod, b), declared(a, report), declared(own, items)],
+    )
+    p, pa, pb = ProjectId("prod"), ProjectId("a"), ProjectId("b")
+
+    assert project_links(graph) == {
+        frozenset((p, pa)): 1,
+        frozenset((p, pb)): 1,
+        frozenset((pa, pb)): 1,  # both read prod.orders
+    }
 
 
 def test_view_flags_external_sources_only() -> None:
