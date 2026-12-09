@@ -1,14 +1,16 @@
 """report.html writer: a self-contained static page."""
 
+import json
 from collections.abc import Mapping, Sequence
 from html import escape
 from typing import Any
 
 from dbt_lineage_hub.domain.global_lineage import MatchReport
 from dbt_lineage_hub.domain.graph import LineageGraph
+from dbt_lineage_hub.domain.relation import RelationKey
 
 from .report_json import build_report_document
-from .report_sections import BY_KEY, ISSUE_SECTIONS
+from .report_sections import BY_KEY, ISSUE_SECTIONS, SECTIONS
 
 _STYLE = """
 :root{--bg:#f5f6f8;--card:#fff;--line:#e2e5ea;--text:#1c2330;--muted:#5b6472;--accent:#2f5bd8}
@@ -38,6 +40,19 @@ details[open]>summary h2::before{transform:rotate(90deg)}
 summary:hover h2{color:var(--accent)}
 summary .help{display:block;margin:2px 0 0 18px}
 details[open]>summary .help{margin-bottom:14px}
+.group{margin-top:8px;border:1px solid var(--line);border-radius:8px}
+.group>summary{padding:8px 12px}
+.group>summary::before{content:"\\203A";display:inline-block;width:12px;margin-right:6px;
+color:var(--muted);text-align:center;transition:transform .15s}
+.group[open]>summary::before{transform:rotate(90deg)}
+.group[open]>summary{border-bottom:1px solid var(--line)}
+.group>.scroll,.group>p,.group>pre{margin:10px 12px}
+code.rel{color:var(--muted)}
+p.help code{display:inline}
+mark{padding:0 2px;border-radius:3px;background:#fdf1dc;color:#8a4b08}
+pre.yaml{padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:#fafbfc;
+font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-x:auto;user-select:all;
+cursor:copy}
 h2{margin:0;font-size:16px}
 .help{margin:2px 0 14px;color:var(--muted);font-size:13px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}
@@ -167,6 +182,78 @@ def _section(key: str, content: str, entries: int | None = None) -> str:
     )
 
 
+def _parts(relation: RelationKey) -> tuple[str, str, str]:
+    return (relation.database, relation.schema, relation.identifier)
+
+
+def _marked(relation: RelationKey | None, other: RelationKey | None) -> str:
+    """A relation in monospace, the parts that differ from `other` highlighted."""
+    if relation is None:
+        return '<code class="rel">no relation</code>'
+    theirs = _parts(other) if other is not None else ("", "", "")
+    parts = (
+        f"<mark>{escape(part)}</mark>" if part != their else escape(part)
+        for part, their in zip(_parts(relation), theirs, strict=True)
+    )
+    return f'<code class="rel">{".<wbr>".join(parts)}</code>'
+
+
+def _group(summary: str, count: int, content: str, opened: bool) -> str:
+    state = " open" if opened else ""
+    return (
+        f'<details class="group"{state}><summary>{summary} <span class="count">{count}</span>'
+        f"</summary>{content}</details>"
+    )
+
+
+def _yaml(value: str) -> str:
+    """A YAML double-quoted scalar (a JSON string is one), escaped for HTML."""
+    return escape(json.dumps(value))
+
+
+def _candidates(issues: Sequence[Mapping[str, Any]], graph: LineageGraph) -> str:
+    """Candidates by pair of projects: relations side by side, then the override entries."""
+    if not issues:
+        return '<p class="none">None.</p>'
+    relations = {str(node.id): node.relation for node in graph.nodes}
+    pairs: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for issue in issues:
+        for producer in issue["producers"][:1]:
+            consumer, producer_project = issue["source"].split(":", 1)[0], producer.split(":", 1)[0]
+            pairs.setdefault((consumer, producer_project), []).append((issue["source"], producer))
+    groups = sorted(pairs.items(), key=lambda pair: (-len(pair[1]), pair[0]))
+    opened = len(issues) <= _FOLD_AFTER or len(groups) == 1
+    html = []
+    for (consumer, producer_project), links in groups:
+        rows, entries = [], []
+        for source, producer in links:
+            source_id, producer_id = source.split(":", 1)[1], producer.split(":", 1)[1]
+            mine, theirs = relations.get(source), relations.get(producer)
+            rows.append(
+                (
+                    _code(source_id) + _marked(mine, theirs),
+                    _code(producer_id) + _marked(theirs, mine),
+                )
+            )
+            entries.append(
+                f"  - consumer_project: {_yaml(consumer)}\n"
+                f"    source_unique_id: {_yaml(source_id)}\n"
+                f"    producer_project: {_yaml(producer_project)}\n"
+                f"    producer_unique_id: {_yaml(producer_id)}\n"
+                "    status: confirmed\n"
+                "    reason: &quot;&quot;  # who validated the link, and why\n"
+            )
+        content = (
+            _table((f"Source ({consumer})", f"Producer ({producer_project})"), rows)
+            + '<p class="help">Once a link is validated with the data owners, add its entry under '
+            "<code>overrides:</code> in the configuration (one click selects the block).</p>"
+            + f'<pre class="yaml">{"".join(entries)}</pre>'
+        )
+        summary = f"<b>{escape(consumer)}</b> ← <b>{escape(producer_project)}</b>"
+        html.append(_group(summary, len(links), content, opened))
+    return "".join(html)
+
+
 def _glossary() -> str:
     items = "".join(f"<dt>{term}</dt><dd>{escape(text)}</dd>" for term, text in _GLOSSARY)
     return f'<section id="glossary"><h2>Glossary</h2><dl>{items}</dl></section>'
@@ -216,7 +303,9 @@ def _tables(graph: LineageGraph, doc: Mapping[str, Any]) -> dict[str, tuple[str,
             for project, links in doc["project_view"].items()
         ],
     )
-    return {key: (_table(headers, body), len(body)) for key, (headers, body) in rows.items()}
+    tables = {key: (_table(headers, body), len(body)) for key, (headers, body) in rows.items()}
+    tables["candidates"] = (_candidates(doc["candidates"], graph), len(doc["candidates"]))
+    return {section.key: tables[section.key] for section in SECTIONS if section.key in tables}
 
 
 def _summary(counters: Mapping[str, Any], counts: Mapping[str, int]) -> str:

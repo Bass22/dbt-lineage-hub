@@ -1,3 +1,4 @@
+import html
 import io
 import json
 import re
@@ -201,3 +202,26 @@ def test_model_lineage_view_has_one_box_per_external_table_on_fixtures(tmp_path:
         heads = [i for i in members if nodes[i]["m"] is None]
         assert len(heads) == 1
         assert all(nodes[i]["m"] == heads[0] for i in members if i != heads[0])
+
+
+def test_report_override_blocks_link_the_candidates_on_fixtures(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    assert _build(FIXTURES / "config.yml", out) == 0
+    candidates = _json(out / "report.json")["candidates"]
+    page = (out / "report.html").read_text("utf-8")
+    blocks = re.findall(r'<pre class="yaml">(.*?)</pre>', page, re.S)
+    assert candidates and blocks
+
+    # T100: the entries of the report, added under overrides:, turn the candidates into links
+    config = tmp_path / "config.yml"
+    config.write_text(
+        "version: 1\nprojects:\n"
+        f"  - {{name: upstream, manifest: {FIXTURES / 'upstream.json'}}}\n"
+        f"  - {{name: downstream, manifest: {FIXTURES / 'downstream.json'}}}\n"
+        "overrides:\n" + "".join(html.unescape(block) for block in blocks)
+    )
+    again = tmp_path / "again"
+    assert _build(config, again) == 0
+    assert _json(again / "report.json")["candidates"] == []
+    configured = _match_edges(_json(again / "graph.json"), "configured")
+    assert len(configured) == len(candidates)
