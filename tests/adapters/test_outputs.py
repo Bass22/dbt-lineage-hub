@@ -291,3 +291,22 @@ def test_report_html_groups_unresolved_sources_by_dataset(tmp_path: Path) -> Non
     assert section.index(flagged) < section.index('<b>db.raw</b> <span class="count">2')
     # a project's own source in its own dataset (a table loaded outside dbt) is not flagged
     assert '<b>db.sales</b> <span class="count">1</span>' in section
+
+
+def test_report_html_groups_links_by_project(tmp_path: Path) -> None:
+    graph, report = sample()
+    path = tmp_path / "report.html"
+
+    write_text(path, render_html(graph, report))
+
+    html = path.read_text()
+    sections = dict(re.findall(r'<section id="(\w+)">(.*?)</section>', html, re.S))
+    # T102: same-project sources by project, match edges by pair of projects with their methods
+    assert '<summary><b>cons</b> <span class="count">1</span></summary>' in sections["same_project"]
+    methods = '<span class="badge configured">1 configured</span> '
+    methods += '<span class="badge exact">1 exact</span>'
+    pair = f'<summary><b>prod</b> → <b>cons</b> {methods} <span class="count">2</span></summary>'
+    assert pair in sections["match_edges"]
+    # the projects linked to no other are listed on one line
+    assert 'Not linked to any other project (1): <span class="chip">other</span>' in html
+    assert "<strong>other</strong>" not in sections["project_view"]

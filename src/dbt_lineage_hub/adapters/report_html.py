@@ -1,10 +1,12 @@
 """report.html writer: a self-contained static page."""
 
 import json
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from html import escape
 from typing import Any
 
+from dbt_lineage_hub.domain.edge import Edge
 from dbt_lineage_hub.domain.global_lineage import MatchReport
 from dbt_lineage_hub.domain.graph import LineageGraph
 from dbt_lineage_hub.domain.lineage_view import dataset_builders
@@ -111,6 +113,8 @@ _TOTALS = (
     ("match_edges", "Match edges"),
 )
 _LINK_SECTIONS = ("match_edges", "project_view")
+# issue sections shown as groups rather than one flat table
+_GROUPED = ("candidates", "unresolved_sources", "same_project")
 
 _GLOSSARY = (
     ("exact", "The full rendered relation (database, schema, table) is identical."),
@@ -289,13 +293,91 @@ def _unresolved(issues: Sequence[Mapping[str, Any]], graph: LineageGraph) -> str
     return "".join(html)
 
 
+def _grouped(groups: dict[Any, list[Any]], entries: int, render: Any) -> str:
+    """Groups the largest first, open when the section is short or holds a single group."""
+    if not groups:
+        return '<p class="none">None.</p>'
+    opened = entries <= _FOLD_AFTER or len(groups) == 1
+    ordered = sorted(groups.items(), key=lambda group: (-len(group[1]), group[0]))
+    return "".join(render(key, items, opened) for key, items in ordered)
+
+
+def _same_project(issues: Sequence[Mapping[str, Any]]) -> str:
+    """Same-project sources by project."""
+    projects: dict[str, list[Mapping[str, Any]]] = {}
+    for issue in issues:
+        projects.setdefault(issue["source"].split(":", 1)[0], []).append(issue)
+
+    def render(project: str, items: list[Mapping[str, Any]], opened: bool) -> str:
+        rows = [(_codes([i["source"]]), _codes(i["producers"]), escape(i["detail"])) for i in items]
+        table = _table(("Source", "Producer", "Detail"), rows)
+        return _group(f"<b>{escape(project)}</b>", len(items), table, opened)
+
+    return _grouped(projects, len(issues), render)
+
+
+def _match_edges(graph: LineageGraph) -> tuple[str, int]:
+    """Match edges by pair of projects (producer -> consumer), with the count of each method."""
+    pairs: dict[tuple[str, str], list[Edge]] = {}
+    for edge in graph.edges:
+        if edge.is_match:
+            key = (edge.upstream.project.value, edge.downstream.project.value)
+            pairs.setdefault(key, []).append(edge)
+
+    def render(pair: tuple[str, str], edges: list[Edge], opened: bool) -> str:
+        methods = Counter(str(edge.method) for edge in edges)
+        badges = " ".join(
+            f'<span class="badge {escape(method)}">{n} {escape(method)}</span>'
+            for method, n in sorted(methods.items(), key=lambda item: (-item[1], item[0]))
+        )
+        rows = [
+            (
+                _codes([str(e.upstream)]),
+                _codes([str(e.downstream)]),
+                _badge(str(e.method)),
+                _badge(str(e.status)),
+                escape(e.reason or ""),
+            )
+            for e in edges
+        ]
+        table = _table(("Producer", "Source", "Method", "Status", "Reason"), rows)
+        summary = f"<b>{escape(pair[0])}</b> → <b>{escape(pair[1])}</b> {badges}"
+        return _group(summary, len(edges), table, opened)
+
+    entries = sum(len(edges) for edges in pairs.values())
+    return _grouped(pairs, entries, render), entries
+
+
+def _project_view(project_view: Mapping[str, Mapping[str, list[str]]]) -> tuple[str, int]:
+    """One row per linked project; the projects linked to no other on one line."""
+    rows, alone = [], []
+    for project, links in project_view.items():
+        if not any(links.values()):
+            alone.append(project)
+            continue
+        rows.append(
+            (
+                f"<strong>{escape(project)}</strong>",
+                _chips(links["producers"], links["indirect_producers"]),
+                _chips(links["consumers"], links["indirect_consumers"]),
+                _chips(links["pending_producers"] + links["pending_consumers"]),
+            )
+        )
+    html = _table(("Project", "Producers", "Consumers", "Pending"), rows) if rows else ""
+    if alone:
+        html += (
+            f'<p class="help">Not linked to any other project ({len(alone)}): {_chips(alone)}</p>'
+        )
+    return html or '<p class="none">None.</p>', len(project_view)
+
+
 def _glossary() -> str:
     items = "".join(f"<dt>{term}</dt><dd>{escape(text)}</dd>" for term, text in _GLOSSARY)
     return f'<section id="glossary"><h2>Glossary</h2><dl>{items}</dl></section>'
 
 
 def _tables(graph: LineageGraph, doc: Mapping[str, Any]) -> dict[str, tuple[str, int]]:
-    """Rendered table and number of entries of each section, in display order."""
+    """Rendered content and number of entries of each section, in display order."""
     rows: dict[str, tuple[Sequence[str], list[tuple[str, ...]]]] = {
         "manifest_errors": (
             ("Project", "Detail"),
@@ -305,43 +387,21 @@ def _tables(graph: LineageGraph, doc: Mapping[str, Any]) -> dict[str, tuple[str,
         "node_cycles": (("Members",), [(_codes(cycle),) for cycle in doc["node_cycles"]]),
     }
     for section in ISSUE_SECTIONS:
-        rows[section.key] = (
-            ("Source", "Producers", "Detail"),
-            [
-                (_codes([i["source"]]), _codes(i["producers"]), escape(i["detail"]))
-                for i in doc[section.key]
-            ],
-        )
-    rows["match_edges"] = (
-        ("Producer", "Source", "Method", "Status", "Reason"),
-        [
-            (
-                _codes([str(e.upstream)]),
-                _codes([str(e.downstream)]),
-                _badge(str(e.method)),
-                _badge(str(e.status)),
-                escape(e.reason or ""),
+        if section.key not in _GROUPED:
+            rows[section.key] = (
+                ("Source", "Producers", "Detail"),
+                [
+                    (_codes([i["source"]]), _codes(i["producers"]), escape(i["detail"]))
+                    for i in doc[section.key]
+                ],
             )
-            for e in graph.edges
-            if e.is_match
-        ],
-    )
-    rows["project_view"] = (
-        ("Project", "Producers", "Consumers", "Pending"),
-        [
-            (
-                f"<strong>{escape(project)}</strong>",
-                _chips(links["producers"], links["indirect_producers"]),
-                _chips(links["consumers"], links["indirect_consumers"]),
-                _chips(links["pending_producers"] + links["pending_consumers"]),
-            )
-            for project, links in doc["project_view"].items()
-        ],
-    )
     tables = {key: (_table(headers, body), len(body)) for key, (headers, body) in rows.items()}
-    tables["candidates"] = (_candidates(doc["candidates"], graph), len(doc["candidates"]))
-    unresolved = doc["unresolved_sources"]
+    candidates, unresolved, same = (doc[key] for key in _GROUPED)
+    tables["candidates"] = (_candidates(candidates, graph), len(candidates))
     tables["unresolved_sources"] = (_unresolved(unresolved, graph), len(unresolved))
+    tables["same_project"] = (_same_project(same), len(same))
+    tables["match_edges"] = _match_edges(graph)
+    tables["project_view"] = _project_view(doc["project_view"])
     return {section.key: tables[section.key] for section in SECTIONS if section.key in tables}
 
 
