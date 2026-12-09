@@ -2,6 +2,7 @@ from collections import deque
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import partial
 
 from .edge import Edge, MatchMethod
 from .graph import LineageGraph
@@ -9,16 +10,15 @@ from .ids import NodeId, ProjectId
 from .node import Node, ResourceType
 from .producer_index import ProducerIndex
 
+# 30 colors: 10 hues x 3 lightness tiers (OKLCH), ordered so that consecutive colors stay far apart
 PALETTE = (
-    "#4e79a7",
-    "#f28e2b",
-    "#59a14f",
-    "#b07aa1",
-    "#e15759",
-    "#76b7b2",
-    "#edc948",
-    "#9c755f",
-)
+    "#3a81d7", "#c26300", "#3a9742", "#ac5db1", "#ca5551",
+    "#009b8c", "#9d7d00", "#816dd2", "#0094b7", "#c25485",
+    "#475498", "#7f4f00", "#006d48", "#843f6b", "#8c4322",
+    "#006b76", "#5c6000", "#6c488a", "#00648e", "#8d3d49",
+    "#57b6ed", "#ec8f74", "#96b963", "#bf96e6", "#eb899e",
+    "#50c39b", "#d5a04a", "#90a6f7", "#24c2c5", "#db8dc6",
+)  # fmt: skip
 _GOLDEN_ANGLE = 137.508
 
 
@@ -53,15 +53,93 @@ class LineageView:
     colors: Mapping[ProjectId, str]
 
 
-def project_colors(projects: Iterable[ProjectId]) -> dict[ProjectId, str]:
-    """Deterministic colors from sorted project names; extra projects get spread hues."""
+def _oklab(hex_color: str) -> tuple[float, float, float]:
+    rgb = [int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb)
+    lms = (
+        0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+        0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+        0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
+    )
+    l_, m_, s_ = (x ** (1 / 3) for x in lms)
+    return (
+        0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
+        1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
+        0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_,
+    )
+
+
+# perceptual distance between palette colors, in steps of 0.04 (OKLab), capped: beyond it
+# two colors are told apart at a glance, and the palette order decides
+_STEP, _CAP = 0.04, 5
+_LAB = [_oklab(c) for c in PALETTE]
+_DIST = [
+    [
+        min(_CAP, int(sum((x - y) ** 2 for x, y in zip(a, b, strict=True)) ** 0.5 / _STEP))
+        for b in _LAB
+    ]
+    for a in _LAB
+]
+
+
+def project_links(graph: LineageGraph) -> dict[frozenset[ProjectId], int]:
+    """Projects seen side by side: a cross-project match, or two projects reading one table."""
+    links: dict[frozenset[ProjectId], int] = {}
+    readers: dict[NodeId, set[ProjectId]] = {}
+    for edge in graph.edges:
+        if edge.is_match and edge.upstream.project != edge.downstream.project:
+            pair = frozenset((edge.upstream.project, edge.downstream.project))
+            links[pair] = links.get(pair, 0) + 1
+            readers.setdefault(edge.upstream, set()).add(edge.downstream.project)
+    for projects in readers.values():
+        ordered = sorted(projects)
+        for i, a in enumerate(ordered):
+            for b in ordered[i + 1 :]:
+                links[frozenset((a, b))] = links.get(frozenset((a, b)), 0) + 1
+    return links
+
+
+def _score(k: int, direct: tuple[int, ...], second: tuple[int, ...]) -> tuple[int, int, int]:
+    return (
+        min((_DIST[k][j] for j in direct), default=_CAP),
+        min((_DIST[k][j] for j in second), default=_CAP),
+        -k,
+    )
+
+
+def project_colors(
+    projects: Iterable[ProjectId], links: Mapping[frozenset[ProjectId], int] | None = None
+) -> dict[ProjectId, str]:
+    """One distinct color per project; projects that appear together get the most different ones.
+
+    Most linked projects first; each takes the free color farthest from its direct neighbours,
+    then from the neighbours of its neighbours, then the first in palette order. Unlinked
+    projects take what is left. Deterministic for the same projects and links.
+    """
+    names = sorted(set(projects))
+    near: dict[ProjectId, dict[ProjectId, int]] = {p: {} for p in names}
+    for pair, weight in (links or {}).items():
+        if len(pair) == 2 and pair <= near.keys():
+            a, b = sorted(pair)
+            near[a][b] = near[a].get(b, 0) + weight
+            near[b][a] = near[b].get(a, 0) + weight
+    order = sorted(names, key=lambda p: (-sum(near[p].values()), p))
+    free = list(range(len(PALETTE)))
+    picked: dict[ProjectId, int] = {}
     colors: dict[ProjectId, str] = {}
-    for index, project in enumerate(sorted(set(projects))):
-        if index < len(PALETTE):
-            colors[project] = PALETTE[index]
-        else:
-            hue = round((index * _GOLDEN_ANGLE) % 360)
+    for project in order:
+        if not free:
+            hue = round((len(colors) * _GOLDEN_ANGLE) % 360)
             colors[project] = f"hsl({hue},55%,48%)"
+            continue
+        direct = [picked[q] for q in near[project] if q in picked]
+        second = {picked[r] for q in near[project] for r in near[q] if r in picked and r != project}
+        second.difference_update(direct)
+
+        best = max(free, key=partial(_score, direct=tuple(direct), second=tuple(sorted(second))))
+        free.remove(best)
+        picked[project] = best
+        colors[project] = PALETTE[best]
     return colors
 
 
@@ -86,7 +164,8 @@ def build_lineage_view(graph: LineageGraph) -> LineageView:
                 merged.get(node.id),
             )
         )
-    return LineageView(tuple(nodes), graph.edges, project_colors(node.id.project for node in nodes))
+    colors = project_colors((node.id.project for node in nodes), project_links(graph))
+    return LineageView(tuple(nodes), graph.edges, colors)
 
 
 def _own_producer(source: Node, index: ProducerIndex) -> NodeId | None:

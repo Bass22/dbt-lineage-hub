@@ -72,7 +72,13 @@ def test_graph_view_legend_toggle_filters_table_and_graph(tmp_path: Path) -> Non
     html = path.read_text(encoding="utf-8")
     assert "!hidden.has(g.pp) && !hidden.has(g.cp)" in html
     assert "!hidden.has(keyProject(o.l)) && !hidden.has(keyProject(o.r))" in html
-    assert "renderLegend();\n  show();\n});" in html
+    assert (
+        "hidden.has(s.dataset.p) ? hidden.delete(s.dataset.p) : hidden.add(s.dataset.p);\n  show();"
+        in html
+    )
+    # the legend follows the view: projects of the view, hidden ones, and an "All projects" button
+    assert 'id="legendall"' in html and "function presentProjects()" in html
+    assert "renderGraph();\n  renderLegend();" in html
 
 
 # T66

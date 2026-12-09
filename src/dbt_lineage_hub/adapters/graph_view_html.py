@@ -40,6 +40,8 @@ input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-s
 #legend button{display:inline-flex;align-items:center;height:24px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:inherit;font:inherit;font-size:12px;cursor:pointer;transition:opacity .15s,background .15s}
 #legend button:hover{background:var(--soft)}
 #legend button.hid{opacity:.45;text-decoration:line-through}
+#legend button.away{display:none}
+#legend #legendall{border-style:dashed;color:var(--muted)}
 .chip{display:inline-block;flex:none;width:10px;height:10px;margin-right:6px;border-radius:3px}
 #elegend{display:flex;flex-wrap:wrap;gap:4px 14px;padding-left:12px;border-left:1px solid var(--line);color:var(--muted);font-size:12px}
 #elegend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -175,21 +177,36 @@ function hint(text) { hintEl.textContent = text; hintEl.classList.toggle("off", 
 const clearDim = () => vp.querySelectorAll(".dim").forEach(e => e.classList.remove("dim"));
 const legendEl = document.getElementById("legend");
 const hidden = new Set();
-legendEl.innerHTML = projects.map(p => `<button type="button" data-p="${esc(p)}" title="Show / hide this project">${chip(p)}${esc(p)}</button>`).join("");
+legendEl.innerHTML = projects.map(p => `<button type="button" data-p="${esc(p)}" title="Show / hide this project">${chip(p)}${esc(p)}</button>`).join("")
+  + `<button type="button" id="legendall" title="List every project, or only those of this view"></button>`;
+// the legend lists the projects of the current view (and hidden ones, to bring them back); "All" lists every project
+let legendAll = false, lineageProjects = new Set();
+function presentProjects() {
+  if (mode === "table") return new Set(visible().flatMap(g => [g.pp, g.cp]));
+  if (mode === "graph") return new Set(graphLinks().flatMap(o => [keyProject(o.l), keyProject(o.r)]));
+  return lineageProjects;
+}
 function renderLegend() {
-  for (const b of legendEl.children) {
-    b.classList.toggle("hid", hidden.has(b.dataset.p));
-    b.setAttribute("aria-pressed", !hidden.has(b.dataset.p));
+  const present = presentProjects();
+  let away = 0;
+  for (const b of legendEl.querySelectorAll("button[data-p]")) {
+    const p = b.dataset.p, out = !legendAll && !present.has(p) && !hidden.has(p);
+    b.classList.toggle("hid", hidden.has(p));
+    b.classList.toggle("away", out);
+    b.setAttribute("aria-pressed", !hidden.has(p));
+    if (out) away++;
   }
+  const all = document.getElementById("legendall");
+  all.textContent = legendAll ? "Only this view" : `All projects (${projects.length})`;
+  all.classList.toggle("away", !legendAll && away === 0);
 }
 legendEl.addEventListener("click", e => {
+  if (e.target.closest("#legendall")) { legendAll = !legendAll; renderLegend(); return; }
   const s = e.target.closest("button[data-p]");
   if (!s) return;
   hidden.has(s.dataset.p) ? hidden.delete(s.dataset.p) : hidden.add(s.dataset.p);
-  renderLegend();
   show();
 });
-renderLegend();
 
 // ---- data: producer dataset -> consumer project ----
 const N = D.nodes, E = D.edges;
@@ -544,6 +561,7 @@ function renderLineage() {
   hint(lin === null ? "Search a model, seed, snapshot or source to display its lineage." : "");
   if (lin === null) {
     statsEl.textContent = "No model selected";
+    lineageProjects = new Set();
     return;
   }
   const focus = R(lin), adj = lineageAdjacency();
@@ -562,6 +580,7 @@ function renderLineage() {
     cols.get(l).sort((a, b) => N[a].p.localeCompare(N[b].p) || N[a].n.localeCompare(N[b].n) || N[a].id.localeCompare(N[b].id))
       .forEach((i, r) => pos.set(i, [(l - lv[0]) * COLW, r * LROW]));
   }
+  lineageProjects = new Set([...pos.keys()].flatMap(i => [N[i].p, ...readers(i)]));
   const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map(), drawn = new Set();
   let links = 0, merged = 0;
   for (const e of E) {
@@ -637,6 +656,7 @@ function show() {
   document.getElementById("lctl").classList.toggle("off", !isLin);
   document.getElementById("elegend").classList.toggle("off", !isLin);
   if (isTable) renderTable(); else if (isLin) renderLineage(); else renderGraph();
+  renderLegend();
   focusEl.classList.toggle("off", isLin || focusKey === null);
   if (!isLin && focusKey !== null) focusEl.textContent = `Focus: ${labelOf(focusKey)} ✕`;
   let hash = "#view=" + mode;

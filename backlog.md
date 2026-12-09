@@ -222,6 +222,15 @@ Scope: behavior-preserving cleanup found by a code review at commit `551a678`. N
 
 - [x] **T87 — One box per table in the lineage view.** From the prototype reviewed in a browser (open point 9). A source linked by an `exact` match is merged into its producer's box (`ViewNode.merged_into`, embedded as `m`); `configured` and `pending` matches are not merged. `traverse` takes the merge map: merged nodes are one node and a merged match is not a depth level; the template walk does the same. Frontier box: hybrid shape, producer color on the left half of the outline, one piece per reading project on the right half (up to 5, then `+N`). Node type shown by shape (model, source, seed, snapshot) with a shape legend; box subtitle is the relation only; short hover text. Search: project only for duplicate names, nothing opens while typing, several matches in one box open it, a message when ambiguous or not found. No change to `graph.json`, the report or matching. *Tests*: `merged_into` for exact only (not configured, not pending); `traverse` with the merge map (identity, depth); embedded `m`; shape legend and no prototype switch in the template; acceptance on the fixtures.
 
+## M22 — Scale to ~30 projects
+
+The team plans to connect 20+ manifests (~30 projects, some unrelated; a table read by at most ~5 projects).
+
+- [x] **T88 — Load test.** Synthetic manifests built from the anonymized fixtures (copies with their own database, links by pointing sources at another copy), measured in Chrome. A: 30 projects, 24,380 nodes; B: 30 projects, 55,800 nodes. Build 1.7 s / 3.8 s (0.24 / 0.52 GB); `graph_view.html` 4.8 / 11 MB, opens in 0.2 / 0.45 s; Table and Graph project level ~20 ms; dataset level ~130 ms; typical lineage ~15 ms, largest 0.36 s (1,351 boxes); search typing ~32 ms per key with 55,800 suggestions. *Conclusion*: no performance work needed; readability is the issue (legend of 30 projects, close generated hues, dense dataset level). The generator stayed outside the repository.
+- [x] **T89 — Project colors from the links, contextual legend.** `project_colors(projects, project_links(graph))`: 30 distinct colors (10 hues x 3 lightness tiers, OKLCH), most linked projects first, each taking the free color farthest (OKLab) from its direct neighbours (cross-project match or same table read), then from the neighbours of its neighbours; unlinked projects take what is left; generated hues beyond 30. The legend lists the projects of the current view and the hidden ones, with an `All projects (N)` button. *Tests*: distinct and stable colors, more than 30 projects, linked projects far apart, the most linked project first, `project_links` (matches and co-readers, not same-project nor declared edges), legend structure in the template.
+- [ ] **T90 — Model lineage first.** Default view and first tab; search in the middle of the empty view, with entry points (for instance the tables read by the most projects). Shared links keep their view.
+- [ ] **T91 — Graph project level: one label per link.** Links between the same two projects are drawn once per dataset and their labels overlap (already on `main`).
+
 ## V2 — to be scoped later
 
 - [~] **Define the deployment target** — Cloud Run job triggered by Airflow (see M17, M18, `docs/deployment.md`).
@@ -257,3 +266,4 @@ Scope: behavior-preserving cleanup found by a code review at commit `551a678`. N
 7. **Local write errors**: only `OutputWriteError` gives exit code `3`; `write_text` does not convert `OSError`, so an unwritable local `--out` ends in a traceback (read from the code, not reproduced). Should local failures also exit `3`?
 8. **`MatchReport` name**: it now also carries manifest errors, cycles and the project view. Rename (e.g. `LineageReport`) or keep?
 9. ~~**Same-table nodes in the lineage view**~~ — decided: merge `exact` matches into one box (T87).
+10. ~~**Pinned project colors**~~ — decided: not now. Fixing a project color in the YAML config is done only if a user asks for it.
