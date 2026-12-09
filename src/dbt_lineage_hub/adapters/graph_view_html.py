@@ -561,7 +561,7 @@ function lineageWalk(start, adj, limit) {
   return dist;
 }
 // projects of the sources merged into `i`, shown as bands; hidden projects left out
-const readers = i => [...new Set(members[i].slice(1).map(m => N[m].p))].filter(p => !hidden.has(p)).sort();
+const mergedReaders = i => [...new Set(members[i].slice(1).map(m => N[m].p))].filter(p => !hidden.has(p)).sort();
 // frontier node: left half of the outline in the producer color, right half split between the reading projects
 // box outline with left corner radius `rl` and right corner radius `rr` (rr = H / 2: round end, like a source)
 const boxPath = (W, H, rl, rr) => `M${rl},0 H${W - rr} A${rr},${rr} 0 0 1 ${W},${rr} V${H - rr} A${rr},${rr} 0 0 1 ${W - rr},${H} H${rl} A${rl},${rl} 0 0 1 0,${H - rl} V${rl} A${rl},${rl} 0 0 1 ${rl},0 Z`;
@@ -594,7 +594,7 @@ function renderLineage() {
   const column = new Map();
   for (const [i, k] of upD) column.set(i, -k);
   for (const [i, k] of downD) if (!column.has(i) || k <= -column.get(i)) column.set(i, k);
-  const shown = i => !hidden.has(N[i].p) || readers(i).length > 0;
+  const shown = i => !hidden.has(N[i].p) || mergedReaders(i).length > 0;
   for (const i of [...column.keys()]) if (i !== focus && !shown(i)) column.delete(i);
   const cols = new Map();
   for (const [i, l] of column) (cols.get(l) || cols.set(l, []).get(l)).push(i);
@@ -603,7 +603,7 @@ function renderLineage() {
     cols.get(l).sort((a, b) => N[a].p.localeCompare(N[b].p) || N[a].n.localeCompare(N[b].n) || N[a].id.localeCompare(N[b].id))
       .forEach((i, r) => pos.set(i, [(l - lv[0]) * COLW, r * LROW]));
   }
-  lineageProjects = new Set([...pos.keys()].flatMap(i => [N[i].p, ...readers(i)]));
+  lineageProjects = new Set([...pos.keys()].flatMap(i => [N[i].p, ...mergedReaders(i)]));
   const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map(), drawn = new Set();
   let links = 0, merged = 0;
   for (const e of E) {
@@ -620,7 +620,7 @@ function renderLineage() {
     links++;
   }
   for (const [i, [x, y]] of pos) {
-    const n = N[i], bands = readers(i), sources = members[i].slice(1);
+    const n = N[i], bands = mergedReaders(i), sources = members[i].slice(1);
     if (sources.length) merged++;
     const g = el("g", {class: "lnode" + (i === focus ? " focus" : "") + (n.x ? " ext" : "") + (bands.length ? " duo" : ""), transform: `translate(${x},${y})`}, ng);
     // the shape tells the type (the fill is the project): source = pill, seed = square corners, model and snapshot = rounded
@@ -667,13 +667,14 @@ function openLineage(i) {
 
 // ---- start screen (Model lineage with no model selected) ----
 const welcomeEl = document.getElementById("welcome"), wsearchEl = document.getElementById("wsearch"), lctlEl = document.getElementById("lctl");
-const count = t => N.filter(n => n.t === t).length, fmt = x => x.toLocaleString("en");
-document.getElementById("wsum").textContent = `${projects.length} projects · ${fmt(count("model"))} models · ${fmt(count("source"))} sources`;
+const row2El = document.querySelector("#bar .row+.row"), elegendEl = document.getElementById("elegend");
+const nodeCount = t => N.filter(n => n.t === t).length, fmt = x => x.toLocaleString("en");
+document.getElementById("wsum").textContent = `${projects.length} projects · ${fmt(nodeCount("model"))} models · ${fmt(nodeCount("source"))} sources`;
 // projects reading a table through a confirmed match (same rule as most_read in domain/lineage_view.py)
-const readersOf = i => [...new Set(down[i].map(ei => E[ei]).filter(e => e[2] === "match" && e[4] !== "pending").map(e => N[e[1]].p))].sort();
+const confirmedReaders = i => [...new Set(down[i].map(ei => E[ei]).filter(e => e[2] === "match" && e[4] !== "pending").map(e => N[e[1]].p))].sort();
 const wtopEl = document.getElementById("wtop");
 wtopEl.innerHTML = D.top.map(i => {
-  const n = N[i], rs = readersOf(i);
+  const n = N[i], rs = confirmedReaders(i);
   return `<li><button type="button" data-i="${i}" title="Open the lineage of ${esc(n.n)}">${chip(n.p)}<span class="nm">${esc(n.n)}</span><span class="rel">${esc(n.r || "")}</span>`
     + `<span class="dots">${rs.slice(0, MAXREADERS).map(p => `<i style="background:${color(p)}" title="${esc(p)}"></i>`).join("")}</span><span class="cnt">${rs.length} project${rs.length > 1 ? "s" : ""}</span></button></li>`;
 }).join("");
@@ -698,15 +699,15 @@ function show() {
   const home = isLin && lin === null;
   tableEl.classList.toggle("off", !isTable);
   welcomeEl.classList.toggle("off", !home);
-  document.querySelector("#bar .row+.row").classList.toggle("off", home);
+  row2El.classList.toggle("off", home);
   svg.classList.toggle("off", isTable || home);
   dirEl.classList.toggle("off", home);
   depthEl.classList.toggle("off", home);
   placeSearch(home);
-  zoomEl.classList.toggle("off", isTable || isLin && lin === null);
+  zoomEl.classList.toggle("off", isTable || home);
   qEl.classList.toggle("off", isLin);
-  document.getElementById("lctl").classList.toggle("off", !isLin);
-  document.getElementById("elegend").classList.toggle("off", !isLin || home);
+  lctlEl.classList.toggle("off", !isLin);
+  elegendEl.classList.toggle("off", !isLin || home);
   if (isTable) renderTable(); else if (isLin) renderLineage(); else renderGraph();
   renderLegend();
   focusEl.classList.toggle("off", isLin || focusKey === null);
