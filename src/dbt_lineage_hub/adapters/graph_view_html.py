@@ -33,6 +33,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .seg span{display:block;padding:4px 12px;border-radius:6px;color:var(--muted);white-space:nowrap;transition:background .15s,color .15s,box-shadow .15s}
 .seg input:checked+span{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(16,24,40,.18)}
 .seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
+.seg input:disabled{cursor:default}
+.seg input:disabled+span{opacity:.4}
 input[type=search],select{height:30px;padding:0 8px;border:1px solid #ccd2db;border-radius:6px;background:var(--panel);color:inherit;font:inherit;transition:border-color .15s,box-shadow .15s}
 input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,91,216,.18)}
 #q,#mqwrap{flex:1 1 200px;min-width:150px;max-width:340px}
@@ -159,29 +161,13 @@ svg.drag{cursor:grabbing}
 #zoom button:hover{background:var(--soft)}
 #zoom button:focus-visible{outline-offset:-2px}
 #hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;color:var(--muted);font-size:14px;text-align:center;pointer-events:none}
-#welcome{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:11vh 20px 40px;background:var(--panel)}
-#welcome>*{width:min(580px,100%)}
-#welcome h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
-#wsum{margin:4px 0 18px;color:var(--muted)}
-#welcome #mqwrap{width:100%;max-width:none}
-#welcome #mq{width:100%;max-width:none;height:44px;padding:0 14px;border-radius:10px;font-size:15px;box-shadow:0 1px 3px rgba(16,24,40,.08)}
-#welcome h2{margin:30px 0 8px;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
-#wtop{margin:0;padding:0;list-style:none}
-#wtop li+li{margin-top:6px}
-#wtop button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .15s,border-color .15s}
-#wtop button:hover{background:var(--soft);border-color:#ccd2db}
-#wtop .chip{margin:0}
-#wtop .nm{font-weight:600;white-space:nowrap}
-#wtop .rel b{font-weight:600}
-#wtop .rel{flex:1;min-width:0;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
-#wtop .dots{display:inline-flex;gap:3px}
-#wtop .dots i{width:9px;height:9px;border-radius:50%}
-#wtop .cnt{color:var(--muted);font-size:12px;white-space:nowrap}
+#msug li.head{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+.ovlbl{font-size:12px;font-weight:600;fill:var(--muted)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
 <header id="bar">
 <div class="row">
-<a id="home" class="brand" href="#view=lineage" title="Start screen"><strong>dbt lineage</strong> <span>cross-project</span></a>
+<a id="home" class="brand" href="#view=lineage" title="All projects"><strong>dbt lineage</strong> <span>cross-project</span></a>
 <span class="seg" role="radiogroup" aria-label="View">
 <label><input type="radio" name="view" value="lineage" checked><span>Lineage</span></label>
 <label><input type="radio" name="view" value="table"><span>Table</span></label>
@@ -211,13 +197,6 @@ svg.drag{cursor:grabbing}
 <div id="table"></div>
 <svg id="svg" class="off"><g id="vp"></g></svg>
 <div id="hint" class="off" role="status"></div>
-<section id="welcome" class="off" aria-label="Start">
-<h1>Explore a lineage</h1>
-<p id="wsum"></p>
-<div id="wsearch"></div>
-<h2 id="wtoph">Read by the most projects</h2>
-<ul id="wtop"></ul>
-</section>
 <div id="zoom" class="off"><button type="button" data-z="out" title="Zoom out">&minus;</button><button type="button" data-z="in" title="Zoom in">+</button><button type="button" data-z="fit" title="Show everything">Fit</button></div>
 </main>
 <script type="application/json" id="data">__DATA__</script>
@@ -700,9 +679,26 @@ function markActive() {
   const on = msugEl.querySelector("li.on");
   if (on) { on.scrollIntoView({block: "nearest"}); mqEl.setAttribute("aria-activedescendant", on.id); }
 }
+// one suggestion: shape, name, project in its color (or "external"), the colors of its readers, relation
+function modelItem(i, k) {
+  const n = N[i], rs = mergedReaders(i), c = boxColor(i), shared = sharedExt(i);
+  return `<li role="option" id="ms${k}" data-i="${i}"><i class="t t-${n.t}" style="border-color:${c};background:color-mix(in oklab, ${c} 22%, white)"></i>`
+    + `<span class="nm">${n.t === "snapshot" ? "◷ " : ""}${esc(n.n)}</span><span class="pj" style="color:${shared ? "var(--muted)" : darker(n.p)}">${shared ? "external" : esc(n.p)}`
+    + (rs.length ? `<span class="dots" title="read by ${esc(rs.join(", "))}">${rs.slice(0, MAXREADERS).map(p => `<i style="background:${color(p)}"></i>`).join("")}</span>` : "")
+    + `</span><span class="rl">${esc(n.r || n.id)}</span></li>`;
+}
+// an empty search lists the entry points: the tables read by the most projects (most_read)
+function suggestDefaults() {
+  if (!D.top.length) { closeSugg(); return; }
+  sugg = D.top.map(R);
+  active = -1;
+  msugEl.innerHTML = `<li class="more head" aria-disabled="true">Read by the most projects</li>` + sugg.map(modelItem).join("");
+  msugEl.classList.remove("off"); mqEl.setAttribute("aria-expanded", "true");
+  markActive();
+}
 function suggest() {
   const q = mqEl.value.trim().toLowerCase();
-  if (!q) { closeSugg(); return; }
+  if (!q) { suggestDefaults(); return; }
   const words = q.split(/ +/), found = [];
   for (let k = 0; k < boxIds.length; k++) {
     if (!words.every(w => hay[k].includes(w))) continue;
@@ -713,13 +709,7 @@ function suggest() {
   found.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || hay[a[4]].localeCompare(hay[b[4]]));
   sugg = found.slice(0, 12).map(f => boxIds[f[4]]);
   active = sugg.length ? 0 : -1;
-  msugEl.innerHTML = sugg.map((i, k) => {
-    const n = N[i], rs = mergedReaders(i), c = boxColor(i), shared = sharedExt(i);
-    return `<li role="option" id="ms${k}" data-i="${i}"><i class="t t-${n.t}" style="border-color:${c};background:color-mix(in oklab, ${c} 22%, white)"></i>`
-      + `<span class="nm">${n.t === "snapshot" ? "◷ " : ""}${esc(n.n)}</span><span class="pj" style="color:${shared ? "var(--muted)" : darker(n.p)}">${shared ? "external" : esc(n.p)}`
-      + (rs.length ? `<span class="dots" title="read by ${esc(rs.join(", "))}">${rs.slice(0, MAXREADERS).map(p => `<i style="background:${color(p)}"></i>`).join("")}</span>` : "")
-      + `</span><span class="rl">${esc(n.r || n.id)}</span></li>`;
-  }).join("")
+  msugEl.innerHTML = sugg.map(modelItem).join("")
     + (found.length > sugg.length ? `<li class="more" aria-disabled="true">${(found.length - sugg.length).toLocaleString("en")} more: keep typing</li>` : "")
     + (found.length ? "" : `<li class="more" aria-disabled="true">No model, source or table matches</li>`);
   msugEl.classList.remove("off"); mqEl.setAttribute("aria-expanded", "true");
@@ -956,12 +946,9 @@ function hoverDim(g, k, eg, els) {
 function renderLineage() {
   vp.textContent = "";
   hint("");
-  lvlswEl.querySelector(`input[value="${lvl}"]`).checked = true;
-  if (foc === null) {
-    statsEl.textContent = "";
-    lineageProjects = new Map();
-    return;
-  }
+  lvlswEl.querySelector(`input[value="${foc === null ? "project" : lvl}"]`).checked = true;
+  // nothing focused: the lineage of all projects
+  if (foc === null) { mqEl.value = ""; renderOverview(); return; }
   mqEl.value = foc.label;
   const L = LEVELS[lvl], d = dirEl.value, none = new Set(), starts = foc.keys, isStart = new Set(starts);
   const alone = new Map(starts.map(s => [s, 0]));
@@ -1100,29 +1087,84 @@ function zoomTo(target) {
 }
 lvlswEl.addEventListener("change", e => zoomTo(e.target.value));
 
-// ---- start screen (Model lineage with no model selected) ----
-const welcomeEl = document.getElementById("welcome"), wsearchEl = document.getElementById("wsearch"), lctlEl = document.getElementById("lctl");
-const row2El = document.querySelector("#bar .row+.row"), elegendEl = document.getElementById("elegend");
-const nodeCount = t => N.filter(n => n.t === t).length, fmt = x => x.toLocaleString("en");
-document.getElementById("wsum").textContent = `${projects.length} projects · ${fmt(nodeCount("model"))} models · ${fmt(nodeCount("source"))} sources`;
+// ---- with nothing focused: the lineage of all projects ----
+// linked projects by island, in layers (a project after the projects it reads, each layer in the order of what it
+// reads, which limits crossings); projects linked to no other apart
+let overviewCache = null;
+function overview() {
+  if (overviewCache) return overviewCache;
+  const seen = new Set(), islands = [], alone = [];
+  const near = p => [...(projUp.get(p) || []), ...(projDown.get(p) || [])];
+  for (const p of projects) {
+    if (seen.has(p)) continue;
+    const island = [p];
+    seen.add(p);
+    for (let h = 0; h < island.length; h++) for (const n of near(island[h])) if (!seen.has(n)) { seen.add(n); island.push(n); }
+    if (island.length > 1) islands.push(island); else alone.push(p);
+  }
+  // longest path from the projects that read no other of the island; the projects of a cycle stay first
+  const layered = island => {
+    const set = new Set(island), layer = new Map(), indeg = new Map(island.map(p => [p, [...(projUp.get(p) || [])].filter(q => set.has(q)).length]));
+    const q = island.filter(p => indeg.get(p) === 0);
+    q.forEach(p => layer.set(p, 0));
+    for (let h = 0; h < q.length; h++) for (const n of projDown.get(q[h]) || []) {
+      if (!set.has(n)) continue;
+      layer.set(n, Math.max(layer.get(n) || 0, layer.get(q[h]) + 1));
+      indeg.set(n, indeg.get(n) - 1);
+      if (indeg.get(n) === 0) q.push(n);
+    }
+    const out = [];
+    for (const p of island) (out[layer.get(p) || 0] = out[layer.get(p) || 0] || []).push(p);
+    const row = new Map(), at = p => {
+      const up = [...(projUp.get(p) || [])].filter(u => row.has(u));
+      return up.length ? up.reduce((a, u) => a + row.get(u), 0) / up.length : 0;
+    };
+    return out.filter(Boolean).map((ps, l) => {
+      ps.sort((a, b) => (l ? at(a) - at(b) : 0) || a.localeCompare(b)).forEach((p, r) => row.set(p, r));
+      return ps;
+    });
+  };
+  islands.sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]));
+  return overviewCache = {islands: islands.map(layered), alone: alone.sort()};
+}
+function renderOverview() {
+  const {islands, alone} = overview(), visible = p => !hidden.has(p);
+  lineageProjects = tally(projects.filter(visible));
+  const lg = el("g", {}, vp), eg = el("g", {}, vp), ng = el("g", {}, vp), pos = new Map(), els = new Map();
+  let y = 0, cols = 1;
+  for (const layers of islands) {
+    let rows = 0;
+    layers.forEach((ps, l) => {
+      const shown = ps.filter(visible);
+      shown.forEach((p, r) => pos.set(p, [l * COLW, y + r * LROW]));
+      rows = Math.max(rows, shown.length);
+    });
+    cols = Math.max(cols, layers.length);
+    if (rows) y += rows * LROW + 30;
+  }
+  const lone = alone.filter(visible), per = Math.max(cols, 3);
+  if (lone.length) {
+    el("text", {class: "ovlbl", x: 0, y: y + 2}, lg).textContent = `Not linked to any other project (${lone.length})`;
+    lone.forEach((p, j) => pos.set(p, [(j % per) * COLW, y + 14 + Math.floor(j / per) * LROW]));
+  }
+  const links = drawEdges(eg, LEVELS.project, pos);
+  for (const [p, [x, py]] of pos) {
+    const g = el("g", {class: "lnode", transform: `translate(${x},${py})`}, ng);
+    LEVELS.project.draw(g, p);
+    g.addEventListener("click", () => { if (!moved) focusOn("project", [p]); });
+    hoverDim(g, p, eg, els);
+    els.set(p, g);
+  }
+  statsEl.textContent = plural(pos.size - lone.length, "linked project") + (lone.length ? `, ${lone.length} not linked` : "") + `, ${plural(links, "link")}`;
+  hint(pos.size ? "" : "Every project is hidden: show them again in the legend.");
+  vp.classList.remove("anim");
+  if (pos.size) fitView(maxZoom(), 0.85);
+}
+
+// ---- toolbar ----
+const lctlEl = document.getElementById("lctl"), row2El = document.querySelector("#bar .row+.row"), elegendEl = document.getElementById("elegend");
 // projects reading a table through a confirmed match (same rule as most_read in domain/lineage_view.py)
 const confirmedReaders = i => [...new Set(down[i].map(ei => E[ei]).filter(e => e[2] === "match" && e[4] !== "pending").map(e => N[e[1]].p))].sort();
-const wtopEl = document.getElementById("wtop");
-wtopEl.innerHTML = D.top.map(i => {
-  const n = N[i], rs = confirmedReaders(i);
-  return `<li><button type="button" data-i="${i}" title="Open the lineage of ${esc(n.n)}">${chip(n.p)}<span class="nm">${esc(n.n)}</span><span class="rel" title="${esc(n.r || "")}"><b style="color:${darker(n.p)}">${esc(n.p)}</b>${schemaOf(n) ? " · " + esc(schemaOf(n)) : ""}</span>`
-    + `<span class="dots">${rs.slice(0, MAXREADERS).map(p => `<i style="background:${color(p)}" title="${esc(p)}"></i>`).join("")}</span><span class="cnt">${rs.length} project${rs.length > 1 ? "s" : ""}</span></button></li>`;
-}).join("");
-document.getElementById("wtoph").classList.toggle("off", !D.top.length);
-wtopEl.addEventListener("click", e => { const b = e.target.closest("button[data-i]"); if (b) openLineage(+b.dataset.i); });
-// one search box: in the middle of the start screen, in the toolbar once a lineage is shown
-function placeSearch(home) {
-  const target = home ? wsearchEl : lctlEl, wrap = document.getElementById("mqwrap");
-  if (wrap.parentNode === target) return;
-  const focused = document.activeElement === mqEl;
-  if (home) target.appendChild(wrap); else target.insertBefore(wrap, lvlswEl.nextSibling);
-  if (focused) mqEl.focus({preventScroll: true});
-}
 
 // ---- state ----
 function show() {
@@ -1132,15 +1174,14 @@ function show() {
   levelEl.classList.toggle("off", !isGraph);
   consDepthEl.classList.toggle("off", isLin || isGraph && level === "dataset");
   const home = isLin && foc === null;
-  lvlswEl.classList.toggle("off", home);
+  // the level switch keeps its place: with nothing focused it shows Projects, the other levels need a focus
+  for (const r of lvlswEl.querySelectorAll("input")) r.disabled = home && r.value !== "project";
+  lvlswEl.title = home ? "Pick a project, or search, to see its datasets and models" : "";
   tableEl.classList.toggle("off", !isTable);
-  welcomeEl.classList.toggle("off", !home);
-  row2El.classList.toggle("off", home);
-  svg.classList.toggle("off", isTable || home);
+  svg.classList.toggle("off", isTable);
   dirEl.classList.toggle("off", home);
   depthEl.classList.toggle("off", home);
-  placeSearch(home);
-  zoomEl.classList.toggle("off", isTable || home);
+  zoomEl.classList.toggle("off", isTable);
   qEl.classList.toggle("off", isLin);
   lctlEl.classList.toggle("off", !isLin);
   // the line and shape legend is about models
@@ -1185,6 +1226,7 @@ levelEl.addEventListener("change", () => {
 });
 // typing lists suggestions and never changes the view; erasing keeps the lineage on screen
 mqEl.addEventListener("input", suggest);
+mqEl.addEventListener("click", () => { if (!mqEl.value.trim() || (foc !== null && mqEl.value === foc.label)) suggestDefaults(); });
 mqEl.addEventListener("keydown", e => {
   if ((e.key === "ArrowDown" || e.key === "ArrowUp") && sugg.length) {
     e.preventDefault();
