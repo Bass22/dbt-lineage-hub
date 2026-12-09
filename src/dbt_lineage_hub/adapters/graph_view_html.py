@@ -1,4 +1,4 @@
-"""graph_view.html writer: cross-project producers and consumers, grouped by dataset."""
+"""graph_view.html writer: the lineage across projects, at the project, dataset and model levels."""
 
 import json
 
@@ -37,7 +37,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .seg input:disabled+span{opacity:.4}
 input[type=search],select{height:30px;padding:0 8px;border:1px solid #ccd2db;border-radius:6px;background:var(--panel);color:inherit;font:inherit;transition:border-color .15s,box-shadow .15s}
 input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,91,216,.18)}
-#q,#mqwrap{flex:1 1 200px;min-width:150px;max-width:340px}
+#mqwrap{flex:1 1 200px;min-width:180px;max-width:520px}
 #mqwrap{position:relative;display:flex}
 #mq{flex:1;min-width:0;width:100%}
 .pop{position:absolute;top:calc(100% + 4px);z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(16,24,40,.16)}
@@ -55,15 +55,14 @@ input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-s
 #msug .dots i{width:7px;height:7px;border-radius:50%}
 #msug li.more{display:block;color:var(--muted);font-size:12px;cursor:default}
 #msug li.more:hover{background:none}
-#lctl{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:8px 10px}
-#stats{margin-left:auto;color:var(--muted);white-space:nowrap}
+#lctl{display:flex;flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px 10px;margin-left:auto}
+#stats{flex:none;margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap}
 #legend{display:flex;flex:0 1 auto;flex-wrap:nowrap;gap:6px;min-width:0;overflow:hidden}
 #legend button,#legendmore,#keybtn{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:inherit;font:inherit;font-size:12px;cursor:pointer;transition:opacity .15s,background .15s}
 #legend button:hover,#legendmore:hover,#keybtn:hover{background:var(--soft)}
 #legend button.hid{opacity:.45;text-decoration:line-through}
 #legend button.cut{display:none}
 #legendmore,#keybtn{border-style:dashed!important;color:var(--muted)!important}
-#keybtn{margin-left:auto}
 #legendpanel{left:14px;display:flex;flex-direction:column;width:min(330px,calc(100vw - 28px));max-height:min(62vh,520px);padding:8px}
 #lpq{width:100%;margin-bottom:6px}
 #lplist{overflow:auto}
@@ -91,7 +90,6 @@ input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-s
 #elegend i.t-seed{border-radius:0}
 #elegend i.t-both{border-radius:3px 6px 6px 3px}
 #elegend .tsep{padding-left:14px;border-left:1px solid var(--line)}
-#focus{height:24px;margin-left:auto;padding:0 10px;border:0;border-radius:999px;background:var(--text);color:#fff;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
 #stage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
 #table{flex:1;min-height:0;overflow:auto}
 table{border-collapse:collapse;width:100%}
@@ -99,37 +97,29 @@ th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px soli
 th{position:sticky;top:0;z-index:1;background:var(--soft);box-shadow:inset 0 -1px var(--line);color:var(--muted);font-size:12px;white-space:nowrap;cursor:pointer;user-select:none;transition:color .15s}
 th:hover{color:var(--text)}
 .num{width:1%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-tr.grp{cursor:pointer;transition:background .12s}
-tr.grp:hover{background:#f6f8fb}
-tr.grp.open{background:#eef3ff}
-tr.grp.open>td{border-bottom-color:transparent}
-.car{display:inline-block;width:16px;color:var(--muted);font-size:15px;line-height:1;text-align:center;transition:transform .15s}
-.car::before{content:"\\203A"}
-.open .car{transform:rotate(90deg)}
-tr.detail>td{padding:2px 14px 14px 38px;background:#eef3ff}
-tr.detail.new>td{animation:fade .2s ease-out}
-@keyframes fade{from{opacity:0}}
-tr.detail table{width:auto;min-width:60%;border:1px solid var(--line);border-radius:8px;border-collapse:separate;border-spacing:0;background:var(--panel)}
-tr.detail th{position:static;background:none;box-shadow:none;cursor:default}
-tr.detail th:hover{color:var(--muted)}
-tr.detail tr:last-child>td{border-bottom:0}
+.ltable td{white-space:nowrap}
+.ltable tr.lrow{cursor:pointer;transition:background .12s}
+.ltable tr.lrow:hover{background:#f6f8fb}
+.ltable .side{color:var(--muted);font-size:12px;white-space:nowrap}
+.ltable .side.here{color:var(--text);font-weight:600}
+.sw{display:inline-block;width:14px;height:9px;margin-right:7px;border:1.4px solid;border-radius:3px;vertical-align:-1px}
+.sw.t-source{border-radius:5px}
+.sw.t-seed{border-radius:0}
 .rel{color:var(--muted);font-size:12px}
 a.f{color:var(--accent);cursor:pointer}
 a.f:hover{text-decoration:underline}
 .badge{display:inline-block;padding:0 7px;border-radius:999px;font-size:11px;font-weight:600;line-height:18px;white-space:nowrap}
-.b-exact{background:#e6f5ea;color:#166534}
-.b-configured{background:#f0e9fd;color:#5b21b6}
-.b-candidate,.b-pending{background:#fdf1dc;color:#8a4b08}
+.b-pending{background:#fdf1dc;color:#8a4b08}
 svg{flex:1;min-height:0;width:100%;display:block;background:var(--panel);cursor:grab;touch-action:none;user-select:none}
 svg.drag{cursor:grabbing}
 #vp.anim{transition:transform .25s ease}
-.node,.lnode{cursor:pointer;transition:opacity .15s}
+.lnode{cursor:pointer;transition:opacity .15s}
 .bg{fill:var(--panel)}
 .box{fill-opacity:.16;stroke-width:1.4;transition:fill-opacity .15s}
-.node:hover .box,.lnode:hover .box{fill-opacity:.3}
+.lnode:hover .box{fill-opacity:.3}
 .ext .box,.ext .half:not(.seg){stroke-dasharray:4 3}
 .focus .box{stroke:var(--text)!important;stroke-width:2.6;fill-opacity:.36}
-.node text,.lnode text{font-size:12px;fill:var(--text);pointer-events:none}
+.lnode text{font-size:12px;fill:var(--text);pointer-events:none}
 .lnode .sub{font-size:10px;fill:var(--muted)}
 .lnode .pj{font-weight:600}
 .lnode text.strong{font-weight:600}
@@ -146,9 +136,6 @@ svg.drag{cursor:grabbing}
 .expand rect{fill:var(--panel);stroke:var(--dep);stroke-width:1.2;transition:fill .15s}
 .expand:hover rect{fill:var(--soft);stroke:var(--accent)}
 .lnode .expand text{font-size:10px;font-weight:600;fill:var(--muted);text-anchor:middle}
-.edge{fill:none;stroke:var(--ok);opacity:.7;transition:opacity .15s}
-.edge.pending{stroke:var(--warn);stroke-dasharray:6 4}
-.lbl{font-size:11px;font-weight:600;fill:#14532d;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;pointer-events:none;transition:opacity .15s}
 .ledge{fill:none;stroke-width:1.5;opacity:.75;transition:opacity .15s}
 .e-declared{stroke:var(--dep);color:var(--dep)}
 .e-exact{stroke:var(--ok);color:var(--ok);stroke-width:2.2}
@@ -163,34 +150,28 @@ svg.drag{cursor:grabbing}
 #hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;color:var(--muted);font-size:14px;text-align:center;pointer-events:none}
 #msug li.head{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
 .ovlbl{font-size:12px;font-weight:600;fill:var(--muted)}
+@media(max-width:1180px){.brand span{display:none}}
+@media(max-width:600px){#stats{display:none}#keybtn{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
 <header id="bar">
 <div class="row">
 <a id="home" class="brand" href="#view=lineage" title="All projects"><strong>dbt lineage</strong> <span>cross-project</span></a>
-<span class="seg" role="radiogroup" aria-label="View">
-<label><input type="radio" name="view" value="lineage" checked><span>Lineage</span></label>
-<label><input type="radio" name="view" value="table"><span>Table</span></label>
-<label><input type="radio" name="view" value="graph"><span>Graph</span></label>
-</span>
-<input id="q" type="search" placeholder="Filter by project, dataset, table or model" aria-label="Filter">
-<select id="level" class="off" title="Graph level" aria-label="Graph level"><option value="project" selected>Level: project</option><option value="dataset">Level: dataset (all dependencies)</option></select>
-<span id="lctl" class="off">
 <span id="lvlsw" class="seg" role="radiogroup" aria-label="Level"><label><input type="radio" name="lvl" value="project"><span>Projects</span></label><label><input type="radio" name="lvl" value="dataset"><span>Datasets</span></label><label><input type="radio" name="lvl" value="model" checked><span>Models</span></label></span>
 <span id="mqwrap"><input id="mq" type="search" placeholder="Search a model, source, table or project" aria-label="Model" role="combobox" aria-expanded="false" aria-controls="msug" aria-autocomplete="list" autocomplete="off"><ul id="msug" class="pop off" role="listbox" aria-label="Matching nodes"></ul></span>
-<select id="dir" aria-label="Direction"><option value="both">Upstream + downstream</option><option value="up">Upstream</option><option value="down">Downstream</option></select>
+<span id="lctl">
+<select id="dir" aria-label="Direction"><option value="both">⇄ Both ways</option><option value="up">← Upstream</option><option value="down">→ Downstream</option></select>
 <select id="depth" aria-label="Depth"><option value="">Depth: auto</option><option value="all">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+<span id="dispsw" class="seg" role="radiogroup" aria-label="Display"><label><input type="radio" name="disp" value="graph" checked><span>Graph</span></label><label><input type="radio" name="disp" value="table"><span>Table</span></label></span>
 </span>
-<select id="cdepth" class="off" title="How far downstream of each matched source consumers are followed" aria-label="Consumer depth"><option value="1" selected>Consumers: direct</option><option value="2">Consumers: depth 2</option><option value="3">Consumers: depth 3</option><option value="4">Consumers: depth 4</option><option value="5">Consumers: depth 5</option><option value="">Consumers: unlimited</option></select>
-<span id="stats"></span>
 </div>
 <div class="row">
 <span id="legend"></span>
 <button id="legendmore" type="button" class="off" aria-expanded="false" aria-controls="legendpanel"></button>
 <div id="legendpanel" class="pop off" role="dialog" aria-label="Projects"><input id="lpq" type="search" placeholder="Find a project" aria-label="Find a project"><div id="lplist"></div><button id="lpall" type="button">Show every project</button></div>
 <span id="elegend" class="off"><span><i class="e-declared"></i>dbt dependency</span><span><i class="e-exact"></i>match (exact)</span><span><i class="e-configured"></i>match (override)</span><span><i class="e-pending"></i>match (candidate, pending)</span><span class="tsep"><i class="t"></i>model</span><span><i class="t t-source"></i>source</span><span><i class="t t-seed"></i>seed</span><span><i class="t t-both"></i>model read as a source</span><span>◷ snapshot</span></span>
+<span id="stats"></span>
 <button id="keybtn" type="button" class="off" aria-expanded="false" title="Lines and shapes">Key</button>
-<button id="focus" class="off" type="button" title="Clear focus"></button>
 </div>
 </header>
 <main id="stage">
@@ -207,13 +188,11 @@ const NS = "http://www.w3.org/2000/svg";
 const projects = Object.keys(D.colors).sort();
 const color = p => D.colors[p];
 const svg = document.getElementById("svg"), vp = document.getElementById("vp");
-const tableEl = document.getElementById("table"), qEl = document.getElementById("q");
-const focusEl = document.getElementById("focus"), statsEl = document.getElementById("stats");
+const tableEl = document.getElementById("table"), statsEl = document.getElementById("stats");
 const hintEl = document.getElementById("hint"), zoomEl = document.getElementById("zoom");
-const byName = (a, b) => D.nodes[a].n.localeCompare(D.nodes[b].n);
 const view = {x: 0, y: 0, k: 1};
-let mode = "lineage", focusKey = null, sortCol = 0, sortDir = 1, moved = false;
-const open = new Set();
+// the lineage is shown as a graph or as a table
+let disp = "graph", moved = false;
 
 function esc(s) {
   return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
@@ -235,20 +214,15 @@ const keyBtnEl = document.getElementById("keybtn");
 const hidden = new Set();
 legendEl.innerHTML = projects.map(p => `<button type="button" data-p="${esc(p)}" title="Show / hide this project">${chip(p)}${esc(p)}</button>`).join("");
 const legendBtn = new Map([...legendEl.children].map(b => [b.dataset.p, b]));
-// projects of the current view with their weight (lineage boxes, graph links, table rows)
+// projects of the boxes (or table rows) shown, with their weight
 let lineageProjects = new Map();
 const tally = list => list.reduce((m, p) => m.set(p, (m.get(p) || 0) + 1), new Map());
-function presentProjects() {
-  if (mode === "table") return tally(visible().flatMap(g => [g.pp, g.cp]));
-  if (mode === "graph") return tally(graphLinks().flatMap(o => [keyProject(o.l), keyProject(o.r)]));
-  return lineageProjects;
-}
 const byWeight = present => (a, b) => (present.get(b) || 0) - (present.get(a) || 0) || a.localeCompare(b);
 // one line: the projects of the view (and hidden ones, to bring them back) as long as they fit, in
 // alphabetical order when all fit, otherwise the most present first and "+N" for the rest; the line
 // and shape legend folds into a "Key" button when the row is too narrow for it
 function renderLegend() {
-  const present = presentProjects(), row = row2El;
+  const present = lineageProjects, row = row2El;
   const listed = projects.filter(p => present.has(p) || hidden.has(p));
   for (const p of listed) {
     const b = legendBtn.get(p);
@@ -261,10 +235,10 @@ function renderLegend() {
   const others = listed.length < projects.length;
   moreEl.textContent = `All projects (${projects.length})`;
   moreEl.classList.toggle("off", !others);
-  const keyShown = !elegendEl.classList.contains("off"), focusW = focusEl.classList.contains("off") ? 0 : focusEl.offsetWidth + 10;
+  const keyShown = !elegendEl.classList.contains("off"), statsW = statsEl.offsetWidth + 10;
   const moreW = others ? moreEl.offsetWidth + 6 : 0;
   row.classList.remove("foldkey");
-  const fold = keyShown && legendEl.scrollWidth + moreW + 10 + elegendEl.scrollWidth + focusW > row.clientWidth - 28;
+  const fold = keyShown && legendEl.scrollWidth + moreW + 10 + elegendEl.scrollWidth + statsW > row.clientWidth - 28;
   row.classList.toggle("foldkey", fold);
   keyBtnEl.classList.toggle("off", !fold);
   if (!fold) closeKey();
@@ -296,8 +270,8 @@ function renderLegend() {
 }
 // the full list: projects of this view (most present first), then the others; a search when there are many
 function renderPanel() {
-  const present = presentProjects(), q = lpqEl.value.trim().toLowerCase(), match = p => !q || p.toLowerCase().includes(q);
-  const unit = mode === "lineage" ? "boxes" : mode === "graph" ? "links" : "rows";
+  const present = lineageProjects, q = lpqEl.value.trim().toLowerCase(), match = p => !q || p.toLowerCase().includes(q);
+  const unit = foc === null && disp === "table" ? "links" : "boxes";
   const line = p => `<div class="lp${hidden.has(p) ? " hid" : ""}" data-p="${esc(p)}"><button type="button" class="lpt" title="Show / hide">${chip(p)}<span>${esc(p)}</span></button>`
     + (present.has(p) ? `<span class="lpn" title="${unit} in this view">${present.get(p)}</span>` : "") + `<button type="button" class="lpo" title="Hide every other project">only</button></div>`;
   const inView = [...present.keys()].filter(match).sort(byWeight(present)), others = projects.filter(p => !present.has(p) && match(p));
@@ -352,54 +326,10 @@ legendEl.addEventListener("click", e => {
   show();
 });
 
-// ---- data: producer dataset -> consumer project ----
+// ---- data ----
 const N = D.nodes, E = D.edges;
-const up = N.map(() => []), down = N.map(() => []);
-E.forEach((e, i) => { down[e[0]].push(i); up[e[1]].push(i); });
-// breadth-first distances from `start` over the edges `adj[node]`, ending at `E[edge][end]`; limit null = unlimited
-function walk(start, adj, end, limit) {
-  const dist = new Map([[start, 0]]), q = [start];
-  for (let h = 0; h < q.length; h++) {
-    const c = q[h], d = dist.get(c);
-    if (limit !== null && d >= limit) continue;
-    for (const ei of adj[c]) {
-      const n = E[ei][end];
-      if (!dist.has(n)) { dist.set(n, d + 1); q.push(n); }
-    }
-  }
-  return dist;
-}
-// resources downstream of a source within `limit` hops (null = unlimited), across projects
-function consumersWithin(start, limit) {
-  const dist = walk(start, down, 1, limit);
-  dist.delete(start);
-  return [...dist.keys()].sort(byName);
-}
-const consDepthEl = document.getElementById("cdepth");
-const groups = new Map();
-for (const [p, s, kind, method, status] of D.edges) {
-  if (kind !== "match") continue;
-  const prod = D.nodes[p], cp = D.nodes[s].p, ds = prod.d || "(unknown)";
-  const key = `${prod.p}|${ds}|${cp}`;
-  let g = groups.get(key);
-  if (!g) groups.set(key, g = {key, pp: prod.p, ds, cp, lk: `P|${prod.p}|${ds}`, rk: `C|${cp}`, rows: []});
-  g.rows.push({p, s, method, status, cons: []});
-}
-const G = [...groups.values()];
-for (const g of G) {
-  g.tables = new Set(g.rows.map(r => r.p)).size;
-  g.pending = g.rows.some(r => r.status === "pending");
-}
-function applyConsumerDepth() {
-  const limit = consDepthEl.value === "" ? null : +consDepthEl.value;
-  for (const g of G) {
-    g.rows.forEach(r => { r.cons = consumersWithin(r.s, limit); });
-    g.models = new Set(g.rows.flatMap(r => r.cons)).size;
-    g.text = [g.pp, g.ds, g.cp, ...g.rows.flatMap(r => [D.nodes[r.p].n, ...r.cons.map(i => D.nodes[i].n)])]
-      .join(" ").toLowerCase();
-  }
-}
-applyConsumerDepth();
+const down = N.map(() => []);
+E.forEach((e, i) => down[e[0]].push(i));
 // project database = most frequent database among its models (sources weigh less)
 const dbOf = (() => {
   const counts = new Map();
@@ -411,184 +341,11 @@ const dbOf = (() => {
   }
   return new Map([...counts].map(([p, c]) => [p, [...c].sort((a, b) => b[1] - a[1])[0][0]]));
 })();
-const projectLabel = p => dbOf.has(p) ? `${p} (${dbOf.get(p)})` : p;
-const labelOf = key => {
-  const [kind, a] = key.split("|");
-  if (kind === "C" || kind === "PP") return a;
-  return key.split("|").slice(1).join(" · ");
-};
-const keyProject = key => key.split("|")[1];
-
-// a group matches a focus key when it lies on that project or dataset
-const rowMatches = (g, f) => f === `PP|${g.pp}` || f === g.lk || f === g.rk;
-
-const query = () => qEl.value.trim().toLowerCase();
-function visible() {
-  const q = query();
-  return G.filter(g => !hidden.has(g.pp) && !hidden.has(g.cp) && (!focusKey || rowMatches(g, focusKey)) && (!q || g.text.includes(q)));
-}
-
-// ---- table ----
-const COLS = [
-  ["Producer project", g => g.pp],
-  ["Producer dataset", g => g.ds],
-  ["Consumer project", g => g.cp],
-  ["Tables", g => g.tables],
-  ["Consumer models", g => g.models],
-];
-function detail(g) {
-  const body = g.rows.slice().sort((a, b) => byName(a.p, b.p)).map(r => {
-    const cons = r.cons.map(i => `<a class="f" data-l="${i}" title="Open lineage">${esc(D.nodes[i].n)}</a> <span class="rel">(${esc(D.nodes[i].p === g.cp ? D.nodes[i].d || "?" : `${D.nodes[i].p}: ${D.nodes[i].d || "?"}`)})</span>`).join("<br>");
-    return `<tr><td><a class="f" data-l="${r.p}" title="Open lineage">${esc(D.nodes[r.p].n)}</a></td><td class="rel">${esc(D.nodes[r.s].r || "")}</td>` +
-      `<td>${cons || '<span class="rel">no consumer</span>'}</td><td>${badge(r.method)} <span class="rel">${esc(r.status)}</span></td></tr>`;
-  }).join("");
-  return `<table><thead><tr><th>Produced table</th><th>Relation</th><th>Consumed by (dataset)</th><th>Method / status</th></tr></thead><tbody>${body}</tbody></table>`;
-}
-const detailRow = (g, fresh) => `<tr class="detail${fresh ? " new" : ""}"><td colspan="5">${detail(g)}</td></tr>`;
-function renderTable() {
-  const shown = visible(), key = COLS[sortCol][1];
-  shown.sort((a, b) => {
-    const x = key(a), y = key(b);
-    return sortDir * (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) || a.key.localeCompare(b.key);
-  });
-  const head = COLS.map((c, i) => `<th data-c="${i}" class="${i > 2 ? "num" : ""}">${c[0]}${i === sortCol ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("");
-  const body = shown.map(g => {
-    const o = open.has(g.key);
-    const warn = g.pending ? ' <span class="badge b-pending" title="Includes pending candidates">pending</span>' : "";
-    return `<tr class="grp${o ? " open" : ""}" data-k="${esc(g.key)}">` +
-      `<td><span class="car"></span>${chip(g.pp)}<a class="f" data-f="${esc(g.lk)}">${esc(g.pp)}</a></td>` +
-      `<td><a class="f" data-f="${esc(g.lk)}">${esc(g.ds)}</a></td>` +
-      `<td>${chip(g.cp)}<a class="f" data-f="${esc(g.rk)}">${esc(g.cp)}</a>${warn}</td>` +
-      `<td class="num">${g.tables}</td><td class="num">${g.models}</td></tr>` +
-      (o ? detailRow(g, false) : "");
-  }).join("");
-  tableEl.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
-  hint(shown.length ? "" : "No cross-project link matches the current filters.");
-  statsEl.textContent = `${shown.length} dataset links, ${shown.reduce((a, g) => a + g.tables, 0)} tables`;
-}
-tableEl.addEventListener("click", e => {
-  const f = e.target.closest("a[data-f]"), th = e.target.closest("th[data-c]"), tr = e.target.closest("tr[data-k]");
-  const l = e.target.closest("a[data-l]");
-  if (l) { openLineage(+l.dataset.l); }
-  else if (f) { focusKey = f.dataset.f; pushNext = true; show(); }
-  else if (th) { const c = +th.dataset.c; sortDir = c === sortCol ? -sortDir : 1; sortCol = c; renderTable(); }
-  else if (tr) {
-    // expand / collapse in place: the rest of the table and the scroll position are kept
-    const k = tr.dataset.k;
-    if (open.delete(k)) tr.nextElementSibling.remove();
-    else { open.add(k); tr.insertAdjacentHTML("afterend", detailRow(groups.get(k), true)); }
-    tr.classList.toggle("open", open.has(k));
-  }
-});
-
-// ---- graph ----
-const NODE_H = 28, ROW = 44, LW = 360, RW = 260, GAP = 320, PAD = 24;
-let level = "project";
-// all dependencies between datasets (dbt and matching, intra-project included); l / r are node keys
-// a dataset built by a single project is drawn under that project, with the sources that read it
+// a dataset built by a single project is that project's, with the sources of other projects that read it (T93)
 const datasetProject = new Map(Object.entries(D.dataset_projects));
-let datasetLinkCache = null;
-function datasetLinks() {
-  if (datasetLinkCache) return datasetLinkCache;
-  const out = new Map(), nodes = D.nodes, dsKey = n => `${(n.d && datasetProject.get(n.d)) || n.p}|${n.d || "(unknown)"}`;
-  for (const [u, d, , , status] of D.edges) {
-    const a = dsKey(nodes[u]), b = dsKey(nodes[d]);
-    if (a === b) continue;
-    const id = `${a}>${b}`;
-    const o = out.get(id) || out.set(id, {l: `P|${a}`, r: `Q|${b}`, tables: new Set(), models: new Set(), pending: false,
-      title: `${a.replace("|", " · ")} → ${b.replace("|", " · ")}`, text: `${a} ${b}`.toLowerCase()}).get(id);
-    o.tables.add(u); o.models.add(d); o.pending = o.pending || status === "pending";
-  }
-  return datasetLinkCache = [...out.values()];
-}
-const linkHasFocus = (o, f) => {
-  const [kind, ...rest] = f.split("|");
-  if (kind === "PP" || kind === "C") return keyProject(o.l) === rest[0] || keyProject(o.r) === rest[0];
-  const ds = rest.join("|");
-  return o.l === `P|${ds}` || o.r === `Q|${ds}`;
-};
-const sameDataset = (a, b) => /^[PQ]\\|/.test(a) && /^[PQ]\\|/.test(b) && a.slice(2) === b.slice(2);
-// links of the current level: l / r are node keys; tables and models are sets counted on the link
-function graphLinks() {
-  if (level === "dataset") {
-    const q = query();
-    return datasetLinks().filter(o => !hidden.has(keyProject(o.l)) && !hidden.has(keyProject(o.r)) && (!focusKey || linkHasFocus(o, focusKey)) && (!q || o.text.includes(q)));
-  }
-  // one link per (producer project, consumer project): its datasets are summed on that link
-  const out = new Map();
-  for (const g of visible()) {
-    const pair = `${g.pp}|${g.cp}`;
-    const o = out.get(pair) || out.set(pair, {l: `PP|${g.pp}`, r: `C|${g.cp}`, tables: new Set(), models: new Set(), pending: false,
-      title: `${g.pp} → ${g.cp}`}).get(pair);
-    g.rows.forEach(r => { o.tables.add(r.p); r.cons.forEach(c => o.models.add(c)); });
-    o.pending = o.pending || g.pending;
-  }
-  return [...out.values()];
-}
-// point at `t` (0..1) on the curve of a link
-function curveAt(t, x1, y1, x2, y2) {
-  const u = 1 - t, mx = (x1 + x2) / 2, a = 3 * u * u * t, b = 3 * u * t * t;
-  return [u * u * u * x1 + (a + b) * mx + t * t * t * x2, (u * u * u + a) * y1 + (b + t * t * t) * y2];
-}
-function renderGraph() {
-  const links = graphLinks();
-  const left = [...new Set(links.map(g => g.l))].sort((a, b) => labelOf(a).localeCompare(labelOf(b)) || a.localeCompare(b));
-  const lpos = new Map(left.map((k, i) => [k, i]));
-  const bary = k => { const l = links.filter(g => g.r === k); return l.reduce((a, g) => a + lpos.get(g.l), 0) / l.length; };
-  const right = [...new Set(links.map(g => g.r))].sort((a, b) => bary(a) - bary(b) || labelOf(a).localeCompare(labelOf(b)) || a.localeCompare(b));
-  const ypos = new Map();
-  left.forEach((k, i) => ypos.set(k, i * ROW));
-  right.forEach((k, i) => ypos.set(k, i * ROW));
-  vp.textContent = "";
-  const eg = el("g", {}, vp), ng = el("g", {}, vp), tg = el("g", {}, vp), els = new Map(), placed = [];
-  const x1 = LW, rw = level === "dataset" ? LW : RW, x2 = LW + GAP, mx = (x1 + x2) / 2;
-  for (const g of links) {
-    const tables = g.tables.size, y1 = ypos.get(g.l) + NODE_H / 2, y2 = ypos.get(g.r) + NODE_H / 2;
-    const p = el("path", {class: "edge" + (g.pending ? " pending" : ""), "stroke-width": 1.5 + Math.log2(Math.max(1, tables)) * 1.6,
-      d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}, eg);
-    el("title", {}, p).textContent = `${g.title}: ${tables} ${level === "dataset" ? "upstream resources" : "tables"}, ${g.models.size} ${level === "dataset" ? "downstream resources" : "consumer models"}`;
-    p._k = [g.l, g.r];
-    // label on the curve, at the first spot that is clear of the labels already placed
-    const spots = [.5, .38, .62, .27, .73].map(t => curveAt(t, x1, y1, x2, y2));
-    const spot = spots.find(s => placed.every(o => Math.abs(o[0] - s[0]) > 24 || Math.abs(o[1] - s[1]) > 14)) || spots[0];
-    placed.push(spot);
-    const t = el("text", {class: "lbl", x: spot[0], y: spot[1] + 4}, tg);
-    t.textContent = tables; t._k = p._k;
-  }
-  const node = (key, x, w, text) => {
-    const g = el("g", {class: "node" + (key === focusKey || focusKey && sameDataset(key, focusKey) ? " focus" : ""), transform: `translate(${x},${ypos.get(key)})`}, ng);
-    const project = keyProject(key), drill = level === "project";
-    el("rect", {class: "bg", width: w, height: NODE_H, rx: 6}, g);
-    el("rect", {class: "box", width: w, height: NODE_H, rx: 6, fill: color(project), stroke: color(project)}, g);
-    // the database is implied by the project, unless the dataset lies in another one (external dataset)
-    const shownText = text.replace(` · ${dbOf.get(project)}.`, " · "), max = Math.floor(w / 6.6);
-    el("text", {x: 9, y: 18}, g).textContent = shownText.length > max ? shownText.slice(0, max - 1) + "…" : shownText;
-    el("title", {}, g).textContent = (drill ? projectLabel(project) : text) + (drill ? "\\n(click to focus and show the dataset level)" : "\\n(click to focus on its dependencies)");
-    g.addEventListener("mouseenter", () => {
-      vp.querySelectorAll(".edge, .lbl").forEach(e => e.classList.toggle("dim", !e._k.includes(key)));
-      els.forEach((n, k) => n.classList.toggle("dim", k !== key && !links.some(s => s.l === key && s.r === k || s.r === key && s.l === k)));
-    });
-    g.addEventListener("mouseleave", clearDim);
-    g.addEventListener("click", () => {
-      if (moved) return;
-      if (focusKey !== null && (focusKey === key || sameDataset(key, focusKey))) focusKey = null;
-      else { focusKey = key; if (drill) level = "dataset"; }
-      pushNext = true;
-      show();
-    });
-    els.set(key, g);
-  };
-  left.forEach(k => node(k, 0, LW, labelOf(k)));
-  right.forEach(k => node(k, x2, rw, labelOf(k)));
-  const unit = {project: ["producer projects", "consumer projects"], dataset: ["upstream datasets", "downstream datasets"]}[level];
-  statsEl.textContent = `${left.length} ${unit[0]}, ${right.length} ${unit[1]}, ${links.length} links`;
-  hint(links.length ? "" : "No link matches the current filters.");
-  vp.classList.remove("anim");
-  fitView(maxZoom(), 0.7);
-}
 
-// ---- zoom and pan (graph and model lineage) ----
-const maxZoom = () => mode === "graph" ? 1.4 : 1.1;
+// ---- zoom and pan ----
+const PAD = 24, MAX_ZOOM = 1.1;
 function apply() { vp.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; }
 function zoomAt(mx, my, factor) {
   const k = Math.min(8, Math.max(0.05, view.k * factor));
@@ -636,7 +393,7 @@ zoomEl.addEventListener("click", e => {
   if (!b) return;
   const r = svg.getBoundingClientRect();
   vp.classList.add("anim");
-  if (b.dataset.z === "fit") fitView(maxZoom(), 0.05);
+  if (b.dataset.z === "fit") fitView(MAX_ZOOM, 0.05);
   else zoomAt(r.width / 2, r.height / 2, b.dataset.z === "in" ? 1.3 : 1 / 1.3);
 });
 
@@ -854,7 +611,7 @@ const LEVELS = {
     edges: () => projEdge.values(),
     draw(g, k) {
       const models = plural(projModels.get(k) || 0, "model"), datasets = plural(projDatasets.get(k) || 0, "dataset");
-      plainBox(g, color(k), 10, k, `${models} · ${datasets}`, `${k} · project\\n${models}, ${datasets}`);
+      plainBox(g, color(k), 10, k, `${models} · ${datasets}`, `${k} · project${dbOf.has(k) ? ` · ${dbOf.get(k)}` : ""}\\n${models}, ${datasets}`);
     },
   },
   dataset: {
@@ -948,7 +705,7 @@ function renderLineage() {
   hint("");
   lvlswEl.querySelector(`input[value="${foc === null ? "project" : lvl}"]`).checked = true;
   // nothing focused: the lineage of all projects
-  if (foc === null) { mqEl.value = ""; renderOverview(); return; }
+  if (foc === null) { mqEl.value = ""; if (disp === "table") renderOverviewTable(); else renderOverview(); return; }
   mqEl.value = foc.label;
   const L = LEVELS[lvl], d = dirEl.value, none = new Set(), starts = foc.keys, isStart = new Set(starts);
   const alone = new Map(starts.map(s => [s, 0]));
@@ -965,12 +722,16 @@ function renderLineage() {
   for (const k of [...column.keys()]) if (!isStart.has(k) && !L.shown(k)) column.delete(k);
   const pos = place(column, L);
   lineageProjects = tally([...pos.keys()].flatMap(L.projectsOf));
-  const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map();
+  const eg = el("g", {}), ng = el("g", {}), els = new Map();
   const links = drawEdges(eg, L, pos);
-  let merged = 0;
+  const merged = L === LEVELS.model ? [...pos.keys()].filter(k => members[k].length > 1).length : 0;
+  const unit = total === 1 ? L.unit : L.unit + "s";
+  statsEl.textContent = (pos.size < total ? `${pos.size} of ${total} ${unit}` : `${pos.size} ${unit}`) + `, ${plural(links, "link")}` + (merged ? `, ${merged} merged` : "");
+  // the same boxes as a table
+  if (disp === "table") { renderLineageTable(L, column); return; }
+  vp.append(eg, ng);
   for (const [k, [x, y]] of pos) {
     const g = el("g", {class: "lnode" + (isStart.has(k) ? " focus" : ""), transform: `translate(${x},${y})`}, ng);
-    if (L === LEVELS.model && members[k].length > 1) merged++;
     L.draw(g, k);
     // a click centers the box; the focused box opens its content one level down (its pill, or a double click)
     const single = isStart.has(k) && starts.length === 1;
@@ -1006,8 +767,6 @@ function renderLineage() {
     hoverDim(g, k, eg, els);
     els.set(k, g);
   }
-  const unit = total === 1 ? L.unit : L.unit + "s";
-  statsEl.textContent = (pos.size < total ? `${pos.size} of ${total} ${unit}` : `${pos.size} ${unit}`) + `, ${plural(links, "link")}` + (merged ? `, ${merged} merged` : "");
   vp.classList.remove("anim");
   if (keepAt && pos.has(keepAt[0])) {
     // an opened branch keeps the clicked box where it was on screen, then pans just enough to show the new level
@@ -1019,7 +778,7 @@ function renderLineage() {
   } else {
     // readable zoom around the focus rather than a tiny overview; "Fit" shows everything
     const [fx, fy] = pos.get(starts[0]);
-    fitView(maxZoom(), 0.85, [fx + LNW / 2, fy + LNH / 2]);
+    fitView(MAX_ZOOM, 0.85, [fx + LNW / 2, fy + LNH / 2]);
   }
   keepAt = null;
 }
@@ -1037,7 +796,7 @@ function bestModel(p) {
 }
 function focusOn(level, keys, within, keepTrail) {
   if (!keepTrail) trail = {};
-  lvl = level; mode = "lineage"; opened = new Set(); pushNext = true;
+  lvl = level; opened = new Set(); pushNext = true;
   foc = {keys, in: within && within.key, inLevel: within && within.level,
     label: within ? `${within.label} · ${plural(keys.length, LEVELS[level].unit)}` : LEVELS[level].label(keys[0])};
   show();
@@ -1158,71 +917,111 @@ function renderOverview() {
   statsEl.textContent = plural(pos.size - lone.length, "linked project") + (lone.length ? `, ${lone.length} not linked` : "") + `, ${plural(links, "link")}`;
   hint(pos.size ? "" : "Every project is hidden: show them again in the legend.");
   vp.classList.remove("anim");
-  if (pos.size) fitView(maxZoom(), 0.85);
+  if (pos.size) fitView(MAX_ZOOM, 0.85);
 }
 
+// ---- the same lineage as a table: one row per box, or per link between projects with nothing focused ----
+const dispswEl = document.getElementById("dispsw");
+let tsort = null, tshown;
+function tableView(kind, columns, rows, o) {
+  if (!tsort || tsort.kind !== kind) tsort = {kind, col: o.col, dir: o.dir};
+  const c = columns[Math.min(tsort.col, columns.length - 1)], tie = o.tie || ((a, b) => String(a.key).localeCompare(String(b.key)));
+  rows.sort((a, b) => {
+    const x = c.sort(a), y = c.sort(b);
+    return tsort.dir * (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) || tie(a, b);
+  });
+  const head = columns.map((col, i) => `<th data-ts="${i}" class="${col.num ? "num" : ""}">${esc(col.title)}${i === tsort.col ? (tsort.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("");
+  const body = rows.map(r => `<tr${o.focusable ? ` class="lrow" data-tk="${esc(String(r.key))}"` : ""}>${columns.map(col => `<td class="${col.num ? "num" : ""}">${col.html(r)}</td>`).join("")}</tr>`).join("");
+  tableEl.innerHTML = `<table class="ltable"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  if (tshown !== foc) { tableEl.scrollTop = 0; tshown = foc; }
+  hint(rows.length ? "" : o.empty);
+}
+function renderOverviewTable() {
+  const rows = [...projEdge.values()].filter(o => !hidden.has(o.u) && !hidden.has(o.v))
+    .map(o => ({key: `${o.u}>${o.v}`, u: o.u, v: o.v, n: o.tables.size, pending: o.pending}));
+  const project = p => `${chip(p)}<a class="f" data-tp="${esc(p)}">${esc(p)}</a>`;
+  tableView("projects", [
+    {title: "Producer project", sort: r => r.u, html: r => project(r.u)},
+    {title: "Consumer project", sort: r => r.v, html: r => project(r.v)},
+    {title: "Tables", sort: r => r.n, html: r => r.n.toLocaleString("en"), num: true},
+    {title: "Status", sort: r => r.pending ? 1 : 0, html: r => r.pending ? badge("pending") : ""},
+  ], rows, {col: 2, dir: -1, empty: "No link between the projects shown."});
+  lineageProjects = tally(rows.flatMap(r => [r.u, r.v]));
+  statsEl.textContent = `${plural(rows.length, "link")} between projects`;
+}
+function renderLineageTable(L, column) {
+  const linksHere = k => [...L.up(k), ...L.down(k)].filter(n => column.has(n)).length;
+  const projectOf = k => lvl === "project" ? k : lvl === "dataset" ? ownerOf(k) : sharedExt(k) ? "" : N[k].p;
+  const side = l => l === 0 ? '<span class="side here">focus</span>' : `<span class="side">${l < 0 ? "↑ upstream" : "↓ downstream"} ${Math.abs(l)}</span>`;
+  const name = r => lvl === "model"
+    ? `<i class="sw t-${N[r.key].t}" style="border-color:${boxColor(r.key)};background:color-mix(in oklab, ${boxColor(r.key)} 22%, white)"></i>${esc(N[r.key].n)}`
+    : `${chip(projectOf(r.key))}${esc(lvl === "dataset" ? datasetLabel(r.key) : r.key)}`;
+  const count = (title, of) => ({title, sort: of, html: r => of(r).toLocaleString("en"), num: true});
+  const cols = [
+    {title: "Side", sort: r => r.l, html: r => side(r.l)},
+    {title: {model: "Name", dataset: "Dataset", project: "Project"}[lvl], sort: r => L.name(r.key), html: r => `<a class="f">${name(r)}</a>`},
+  ];
+  if (lvl !== "project") cols.push({title: "Project", sort: r => projectOf(r.key) || "~", html: r => projectOf(r.key) ? chip(projectOf(r.key)) + esc(projectOf(r.key)) : '<span class="rel">external table</span>'});
+  if (lvl === "model") cols.push({title: "Type", sort: r => N[r.key].t, html: r => esc(N[r.key].t)}, {title: "Relation", sort: r => N[r.key].r || "", html: r => `<span class="rel">${esc(N[r.key].r || "")}</span>`});
+  if (lvl === "dataset") cols.push(count("Tables", r => (dsMembers.get(r.key) || new Set()).size));
+  if (lvl === "project") cols.push(count("Models", r => projModels.get(r.key) || 0), count("Datasets", r => projDatasets.get(r.key) || 0));
+  cols.push(count("Links", r => r.links));
+  tableView(`lineage-${lvl}`, cols, [...column].map(([key, l]) => ({key, l, links: linksHere(key)})), {col: 0, dir: 1, focusable: true,
+    // equal rows in the order of the graph: by project, then name
+    tie: (a, b) => (projectOf(a.key) || "").localeCompare(projectOf(b.key) || "") || L.name(a.key).localeCompare(L.name(b.key)) || String(a.key).localeCompare(String(b.key))});
+}
+tableEl.addEventListener("click", e => {
+  const th = e.target.closest("th[data-ts]"), p = e.target.closest("a[data-tp]"), tr = e.target.closest("tr[data-tk]");
+  if (th) { const c = +th.dataset.ts; tsort.dir = c === tsort.col ? -tsort.dir : 1; tsort.col = c; renderLineage(); }
+  else if (p) focusOn("project", [p.dataset.tp]);
+  else if (tr && foc !== null) {
+    // a row focuses on its box, as a click on the box does
+    const k = lvl === "model" ? +tr.dataset.tk : tr.dataset.tk;
+    if (foc.keys.length > 1 || foc.keys[0] !== k) focusOn(lvl, [k]);
+  }
+});
+dispswEl.addEventListener("change", e => { disp = e.target.value; pushNext = true; show(); });
+
 // ---- toolbar ----
-const lctlEl = document.getElementById("lctl"), row2El = document.querySelector("#bar .row+.row"), elegendEl = document.getElementById("elegend");
+const row2El = document.querySelector("#bar .row+.row"), elegendEl = document.getElementById("elegend");
 // projects reading a table through a confirmed match (same rule as most_read in domain/lineage_view.py)
 const confirmedReaders = i => [...new Set(down[i].map(ei => E[ei]).filter(e => e[2] === "match" && e[4] !== "pending").map(e => N[e[1]].p))].sort();
 
 // ---- state ----
 function show() {
-  const isTable = mode === "table", isLin = mode === "lineage", isGraph = mode === "graph";
-  document.querySelector(`input[name="view"][value="${mode}"]`).checked = true;
-  levelEl.value = level;
-  levelEl.classList.toggle("off", !isGraph);
-  consDepthEl.classList.toggle("off", isLin || isGraph && level === "dataset");
-  const home = isLin && foc === null;
+  const home = foc === null, isTable = disp === "table";
+  dispswEl.querySelector(`input[value="${disp}"]`).checked = true;
   // the level switch keeps its place: with nothing focused it shows Projects, the other levels need a focus
   for (const r of lvlswEl.querySelectorAll("input")) r.disabled = home && r.value !== "project";
   lvlswEl.title = home ? "Pick a project, or search, to see its datasets and models" : "";
   tableEl.classList.toggle("off", !isTable);
   svg.classList.toggle("off", isTable);
+  zoomEl.classList.toggle("off", isTable);
   dirEl.classList.toggle("off", home);
   depthEl.classList.toggle("off", home);
-  zoomEl.classList.toggle("off", isTable);
-  qEl.classList.toggle("off", isLin);
-  lctlEl.classList.toggle("off", !isLin);
-  // the line and shape legend is about models
-  elegendEl.classList.toggle("off", !isLin || home || lvl !== "model");
-  if (isTable) renderTable(); else if (isLin) renderLineage(); else renderGraph();
-  focusEl.classList.toggle("off", isLin || focusKey === null);
-  if (!isLin && focusKey !== null) focusEl.textContent = `Focus: ${labelOf(focusKey)} ✕`;
+  // the line and shape legend is about the model graph
+  elegendEl.classList.toggle("off", home || isTable || lvl !== "model");
+  renderLineage();
   renderLegend();
-  let hash = "#view=" + mode;
-  if (isLin) {
-    if (foc !== null) {
-      if (lvl !== "model") hash += "&level=" + lvl;
-      if (foc.in !== undefined) hash += "&in=" + encodeURIComponent(`${foc.inLevel}:${foc.in}`);
-      else hash += "&focus=" + encodeURIComponent(lvl === "model" ? N[foc.keys[0]].id : foc.keys[0]);
-    }
-    if (dirEl.value !== "both") hash += "&dir=" + dirEl.value;
-    if (depthEl.value !== "") hash += "&depth=" + depthEl.value;
-  } else {
-    if (focusKey !== null) hash += "&focus=" + encodeURIComponent(focusKey);
-    if (consDepthEl.value !== "1") hash += "&cdepth=" + (consDepthEl.value || "all");
+  let hash = "#view=lineage";
+  if (foc !== null) {
+    if (lvl !== "model") hash += "&level=" + lvl;
+    if (foc.in !== undefined) hash += "&in=" + encodeURIComponent(`${foc.inLevel}:${foc.in}`);
+    else hash += "&focus=" + encodeURIComponent(lvl === "model" ? N[foc.keys[0]].id : foc.keys[0]);
   }
-  if (isGraph && level !== "project") hash += "&level=" + level;
-  // a navigation (model, start screen, view, focus) adds a history entry, so Back returns to the previous state
+  if (dirEl.value !== "both") hash += "&dir=" + dirEl.value;
+  if (depthEl.value !== "") hash += "&depth=" + depthEl.value;
+  if (disp === "table") hash += "&display=table";
+  // a navigation (a box, the lineage of all projects, a level, the display) adds a history entry, so Back returns to the previous state
   const push = pushNext && hash !== location.hash;
   pushNext = false;
   try { push ? history.pushState(null, "", hash) : history.replaceState(null, "", hash); } catch (e) { /* not available on every origin */ }
 }
-document.querySelectorAll('input[name="view"]').forEach(r => r.addEventListener("change", () => { mode = r.value; pushNext = true; show(); }));
-focusEl.addEventListener("click", () => { focusKey = null; pushNext = true; show(); });
-// the title goes back to the start screen
+// the title goes back to the lineage of all projects
 document.getElementById("home").addEventListener("click", e => {
   e.preventDefault();
-  foc = null; trail = {}; mode = "lineage"; mqEl.value = ""; opened = new Set(); closeSugg(); pushNext = true; show();
+  foc = null; trail = {}; mqEl.value = ""; opened = new Set(); closeSugg(); pushNext = true; show();
   mqEl.focus({preventScroll: true});
-});
-qEl.addEventListener("input", show);
-const levelEl = document.getElementById("level");
-levelEl.addEventListener("change", () => {
-  level = levelEl.value;
-  if (level === "project" && focusKey !== null && focusKey.startsWith("Q|")) focusKey = "P|" + focusKey.slice(2);
-  show();
 });
 // typing lists suggestions and never changes the view; erasing keeps the lineage on screen
 mqEl.addEventListener("input", suggest);
@@ -1252,44 +1051,38 @@ msugEl.addEventListener("click", e => {
 mqEl.addEventListener("blur", () => { closeSugg(); if (foc !== null && !mqEl.value.trim()) mqEl.value = foc.label; });
 dirEl.addEventListener("change", () => { opened = new Set(); show(); });
 depthEl.addEventListener("change", () => { opened = new Set(); show(); });
-consDepthEl.addEventListener("change", () => { applyConsumerDepth(); show(); });
-window.addEventListener("resize", () => { if (mode !== "table") show(); else renderLegend(); });
+window.addEventListener("resize", () => { if (disp === "table") renderLegend(); else show(); });
 
 // the URL hash holds the state: read at load and on Back / Forward
 function applyHash() {
-  const params = new URLSearchParams(location.hash.slice(1)), view = params.get("view"), wanted = params.get("focus");
-  mode = ["table", "graph"].includes(view) ? view : "lineage";
-  if (mode === "lineage") {
-    // the level, then the box drilled into (`in=<level>:<key>`) or the focused box
-    lvl = ["project", "dataset"].includes(params.get("level")) ? params.get("level") : "model";
-    foc = null;
-    trail = {};
-    const inside = params.get("in") || "", sep = inside.indexOf(":");
-    const wl = inside.slice(0, sep), wk = inside.slice(sep + 1);
-    if (sep > 0 && LEVEL_ORDER.indexOf(wl) >= 0 && LEVEL_ORDER.indexOf(wl) < LEVEL_ORDER.indexOf(lvl)) {
-      const key = wl === "model" ? +wk : wk, keys = descend(wl, [key], lvl);
-      if (keys.length) foc = {keys, in: key, inLevel: wl, label: `${LEVELS[wl].label(key)} · ${plural(keys.length, LEVELS[lvl].unit)}`};
-    } else if (wanted !== null && lvl === "model") {
-      const i = N.findIndex(n => n.id === wanted);
-      if (i >= 0) foc = {keys: [R(i)], label: nodeLabel(R(i))};
-    } else if (wanted !== null && (lvl === "project" ? projects.includes(wanted) : dsMembers.has(wanted))) {
-      foc = {keys: [wanted], label: LEVELS[lvl].label(wanted)};
-    }
-    if (foc === null) mqEl.value = "";
-    dirEl.value = ["up", "down"].includes(params.get("dir")) ? params.get("dir") : "both";
-    depthEl.value = ["1", "2", "3", "4", "5", "all"].includes(params.get("depth")) ? params.get("depth") : "";
-    opened = new Set();
-    return;
+  const params = new URLSearchParams(location.hash.slice(1)), wanted = params.get("focus");
+  // an older link to the Table view (view=table) opens the table of the links between projects, one to the Graph
+  // view their graph: their focus keys are not boxes of the lineage
+  disp = params.get("display") === "table" || params.get("view") === "table" ? "table" : "graph";
+  // the level, then the box drilled into (`in=<level>:<key>`) or the focused box
+  lvl = ["project", "dataset"].includes(params.get("level")) ? params.get("level") : "model";
+  foc = null;
+  trail = {};
+  const inside = params.get("in") || "", sep = inside.indexOf(":");
+  const wl = inside.slice(0, sep), wk = inside.slice(sep + 1);
+  if (sep > 0 && LEVEL_ORDER.indexOf(wl) >= 0 && LEVEL_ORDER.indexOf(wl) < LEVEL_ORDER.indexOf(lvl)) {
+    const key = wl === "model" ? +wk : wk, keys = descend(wl, [key], lvl);
+    if (keys.length) foc = {keys, in: key, inLevel: wl, label: `${LEVELS[wl].label(key)} · ${plural(keys.length, LEVELS[lvl].unit)}`};
+  } else if (wanted !== null && lvl === "model") {
+    const i = N.findIndex(n => n.id === wanted);
+    if (i >= 0) foc = {keys: [R(i)], label: nodeLabel(R(i))};
+  } else if (wanted !== null && (lvl === "project" ? projects.includes(wanted) : dsMembers.has(wanted))) {
+    foc = {keys: [wanted], label: LEVELS[lvl].label(wanted)};
   }
-  const cd = params.get("cdepth"), cdv = ["2", "3", "4", "5", "all"].includes(cd) ? (cd === "all" ? "" : cd) : "1";
-  if (consDepthEl.value !== cdv) { consDepthEl.value = cdv; applyConsumerDepth(); }
-  focusKey = wanted && (G.some(g => rowMatches(g, wanted)) || datasetLinks().some(o => linkHasFocus(o, wanted))) ? wanted : null;
-  if (mode === "graph") level = params.get("level") === "dataset" ? "dataset" : "project";
+  if (foc === null) mqEl.value = "";
+  dirEl.value = ["up", "down"].includes(params.get("dir")) ? params.get("dir") : "both";
+  depthEl.value = ["1", "2", "3", "4", "5", "all"].includes(params.get("depth")) ? params.get("depth") : "";
+  opened = new Set();
 }
 window.addEventListener("popstate", () => { closeSugg(); applyHash(); show(); });
 applyHash();
 show();
-if (mode === "lineage" && foc === null) mqEl.focus({preventScroll: true});
+if (foc === null) mqEl.focus({preventScroll: true});
 </script></body></html>
 """
 

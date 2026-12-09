@@ -30,55 +30,30 @@ def test_graph_view_embeds_graph_and_is_self_contained(tmp_path: Path) -> None:
     assert len(data["nodes"]) == len(graph.nodes)
     assert len(data["edges"]) == len(graph.edges)
     assert any(edge[2] == "match" for edge in data["edges"])
-    for view in ("table", "graph", "lineage"):
-        assert f'name="view" value="{view}"' in html
+    # T105: one lineage view, shown as a graph or a table
+    assert 'name="view"' not in html
+    for display in ("graph", "table"):
+        assert f'name="disp" value="{display}"' in html
     assert "src=" not in html
     assert "https://" not in html.replace("http://www.w3.org/2000/svg", "")
 
 
-def test_graph_view_offers_project_and_dataset_levels_only(tmp_path: Path) -> None:
+def test_graph_view_legend_toggle_filters_every_level(tmp_path: Path) -> None:
     graph, _ = sample()
     path = tmp_path / "graph_view.html"
 
     write_text(path, render_view(graph))
 
     html = path.read_text(encoding="utf-8")
-    assert re.search(r'<select id="level"[^>]*>.*?value="project" selected.*?</select>', html, re.S)
-    for level in ("project", "dataset"):
-        assert f'<option value="{level}"' in html
-    for level in ("table", "model"):
-        assert f'<option value="{level}"' not in html
-
-
-def test_graph_view_offers_consumer_depth_selector(tmp_path: Path) -> None:
-    graph, _ = sample()
-    path = tmp_path / "graph_view.html"
-
-    write_text(path, render_view(graph))
-
-    html = path.read_text(encoding="utf-8")
-    select = re.search(r'<select id="cdepth"[^>]*>(.*?)</select>', html, re.S)
-    assert select
-    assert 'value="1" selected' in select.group(1)
-    assert 'value="">Consumers: unlimited' in select.group(1)
-
-
-def test_graph_view_legend_toggle_filters_table_and_graph(tmp_path: Path) -> None:
-    graph, _ = sample()
-    path = tmp_path / "graph_view.html"
-
-    write_text(path, render_view(graph))
-
-    html = path.read_text(encoding="utf-8")
-    assert "!hidden.has(g.pp) && !hidden.has(g.cp)" in html
-    assert "!hidden.has(keyProject(o.l)) && !hidden.has(keyProject(o.r))" in html
+    # a hidden project leaves every level and both displays
+    assert "shown: k => !hidden.has(k)," in html and "shown: k => !hidden.has(ownerOf(k))," in html
     assert (
         "hidden.has(s.dataset.p) ? hidden.delete(s.dataset.p) : hidden.add(s.dataset.p);\n  show();"
         in html
     )
-    # the legend follows the view (its projects and the hidden ones), measured after the focus chip
-    assert "function presentProjects()" in html
-    assert "✕`;\n  renderLegend();" in html
+    # the legend follows the boxes shown and the hidden projects, measured once the view is drawn
+    assert "const present = lineageProjects, row = row2El;" in html
+    assert "renderLineage();\n  renderLegend();" in html
 
 
 # T66
@@ -98,10 +73,9 @@ def test_graph_view_layout_has_zoom_controls_hint_and_legend_buttons(tmp_path: P
     bar = re.search(r'<header id="bar">(.*?)</header>', html, re.S)
     assert bar
     assert bar.group(1).count('<div class="row">') == 2
-    views, legend = bar.group(1).split('<div class="row">')[1:]
-    assert 'name="view"' in views
-    assert 'id="legend"' in legend
-    assert 'id="focus"' in legend
+    controls, legend = bar.group(1).split('<div class="row">')[1:]
+    assert 'name="lvl"' in controls and 'name="disp"' in controls
+    assert 'id="legend"' in legend and 'id="stats"' in legend
 
 
 def test_graph_view_embeds_intra_project_dependencies(tmp_path: Path) -> None:
@@ -169,18 +143,15 @@ def test_graph_view_embeds_same_table_merge(tmp_path: Path) -> None:
     assert "rs=" not in html and "Merge same table" not in html
 
 
-def test_graph_view_opens_on_model_lineage_with_a_start_screen(tmp_path: Path) -> None:
+def test_graph_view_opens_on_the_lineage_with_entry_points(tmp_path: Path) -> None:
     graph, _ = sample()
     path = tmp_path / "graph_view.html"
 
     write_text(path, render_view(graph))
 
     html = path.read_text(encoding="utf-8")
-    # Model lineage is the first tab and the default view; a shared link keeps its view
-    tabs = re.findall(r'name="view" value="(\w+)"( checked)?', html)
-    assert tabs == [("lineage", " checked"), ("table", ""), ("graph", "")]
-    assert 'let mode = "lineage"' in html
-    assert 'mode = ["table", "graph"].includes(view) ? view : "lineage";' in html
+    # T105: one view; an older link to the Table or Graph view opens the lineage of all projects
+    assert 'name="view"' not in html and '<div id="table"' in html
     # T104: with no focus, the lineage of all projects; the tables read by the most projects are the
     # suggestions of an empty search
     assert 'id="welcome"' not in html and "function renderOverview() {" in html
@@ -197,10 +168,8 @@ def test_graph_view_project_level_has_one_link_per_project_pair(tmp_path: Path) 
     write_text(path, render_view(graph))
 
     html = path.read_text(encoding="utf-8")
-    links = html[html.index("function graphLinks()") : html.index("// point at `t`")]
-    # T91: grouped by (producer project, consumer project), not by table row (one per dataset)
-    assert "const pair = `${g.pp}|${g.cp}`;" in links
-    assert "g.key" not in links
+    # T91, then T103: one link per (producer project, consumer project), its tables summed
+    assert "const id = `${p}>${q}`, o = projEdge.get(id) || projEdge.set(id, {u: p, v: q," in html
 
 
 def test_graph_view_dataset_level_has_one_box_per_dataset(tmp_path: Path) -> None:
@@ -213,11 +182,10 @@ def test_graph_view_dataset_level_has_one_box_per_dataset(tmp_path: Path) -> Non
 
     html = path.read_text(encoding="utf-8")
     assert _embedded(html)["dataset_projects"] == {"db.marts": "cons", "db.sales": "prod"}
-    links = html[html.index("function datasetLinks()") : html.index("const linkHasFocus")]
-    # T93: a dataset built by a single project is drawn under that project, for its readers too
-    assert "datasetProject.get(n.d)" in links
+    # T93: a dataset built by a single project is that project's box, for its readers too
+    assert "const dsOf = i => `${(N[i].d && datasetProject.get(N[i].d)) || N[i].p}|" in html
     # the database is hidden only when it is the project's own one
-    assert 'text.replace(` · ${dbOf.get(project)}.`, " · ")' in html
+    assert "return db === dbOf.get(ownerOf(k)) ? ds.slice(db.length + 1) : ds;" in html
 
 
 def test_graph_view_search_lists_one_suggestion_per_box_and_keeps_history(tmp_path: Path) -> None:
@@ -253,7 +221,7 @@ def test_graph_view_boxes_show_the_project_rather_than_the_database(tmp_path: Pa
     assert 'cut(n.r || "no relation", 44)' not in html
     # suggestions and Graph project boxes: the project, not the database
     assert '<span class="pj" style="color:${shared ? "var(--muted)" : darker(n.p)}">' in html
-    assert 'if (kind === "C" || kind === "PP") return a;' in html
+    assert "plainBox(g, color(k), 10, k, `${models} · ${datasets}`" in html
 
 
 def test_graph_view_legend_is_one_line_with_the_rest_behind_more(tmp_path: Path) -> None:
@@ -353,3 +321,20 @@ def test_graph_view_starts_on_the_lineage_of_all_projects(tmp_path: Path) -> Non
     assert 'r.disabled = home && r.value !== "project";' in html
     # an empty search lists the tables read by the most projects
     assert "if (!q) { suggestDefaults(); return; }" in html
+
+
+def test_graph_view_shows_the_lineage_as_a_graph_or_a_table(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # T105: the former Table and Graph views are a display and two levels of the lineage
+    for gone in ('id="q"', 'id="level"', 'id="cdepth"', 'id="focus"', "function renderGraph("):
+        assert gone not in html
+    assert '<span id="dispsw" class="seg" role="radiogroup" aria-label="Display">' in html
+    assert "function renderLineageTable(L, column) {" in html
+    assert "function renderOverviewTable() {" in html
+    # the display is kept in the URL
+    assert 'if (disp === "table") hash += "&display=table";' in html
