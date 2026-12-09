@@ -231,6 +231,10 @@ The team plans to connect 20+ manifests (~30 projects, some unrelated; a table r
 - [x] **T90 — Model lineage first.** Default view and first tab; a shared link keeps its view. Start screen when no model is selected: search in the middle, a one-line summary (projects, models, sources) and up to 8 entry points from `most_read` (tables read by the most projects through confirmed matches, best table of each producer project first), with producer and reader colors; clearing the search goes back to it. *Tests*: `most_read` ranking, per-project diversity, pending not counted; tab order and default view, start screen structure, embedded `top`. *Finding*: at a narrow width the lineage toolbar (project legend + link and shape legend) takes about half the height; to look at separately.
 - [ ] **T91 — Graph project level: one label per link.** Links between the same two projects are drawn once per dataset and their labels overlap (already on `main`).
 
+## M23 — Maintainability
+
+- [ ] **T92 — `graph_view.html` template out of the Python string.** The HTML, CSS and JS of the view (about 800 lines) live in one Python string in `adapters/graph_view_html.py` (`E501` ignored there on purpose), so they get no syntax highlighting, no linting and noisy diffs; every JS change in M21–M22 was checked with `node --check` by hand. Move them to package files (for instance `adapters/graph_view/page.html`, `style.css`, `app.js`) read with `importlib.resources` and assembled at render time into the same single self-contained page. Behavior-preserving: `graph_view.html` byte-identical before and after on the fixtures. Makes open point 4 (tests for the template JS) easier. *Check*: the files are shipped by `uv_build` in the wheel and in the container image. *Tests*: existing `test_graph_view_html` and acceptance tests green, outputs byte-identical.
+
 ## V2 — to be scoped later
 
 - [~] **Define the deployment target** — Cloud Run job triggered by Airflow (see M17, M18, `docs/deployment.md`).
