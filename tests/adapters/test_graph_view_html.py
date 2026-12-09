@@ -268,3 +268,17 @@ def test_graph_view_legend_is_one_line_with_the_rest_behind_more(tmp_path: Path)
     assert "function renderPanel()" in html and "legendall" not in html
     # the line and shape legend folds into a "Key" button when the row is too narrow
     assert 'id="keybtn"' in html and 'row.classList.toggle("foldkey", fold);' in html
+
+
+def test_graph_view_embeds_one_box_per_external_table(tmp_path: Path) -> None:
+    a, b = source("a", "events", schema="raw"), source("b", "events", schema="raw")
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(LineageGraph([a, b], [])))
+
+    html = path.read_text(encoding="utf-8")
+    nodes = _embedded(html)["nodes"]
+    ids = [node["id"] for node in nodes]
+    # T98: the external sources of one table share a box; read by several projects, it is neutral
+    assert nodes[ids.index(str(b.id))]["m"] == ids.index(str(a.id))
+    assert "const sharedExt = i =>" in html

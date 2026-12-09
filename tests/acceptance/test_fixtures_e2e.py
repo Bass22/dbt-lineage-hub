@@ -163,7 +163,7 @@ def test_model_lineage_view_merges_exact_matches_on_fixtures(tmp_path: Path) -> 
     for up, down in exact:
         assert nodes[down]["m"] == up
         assert nodes[down]["t"] == "source" and nodes[down]["p"] != nodes[up]["p"]
-    assert sum(node["m"] is not None for node in nodes) == len(exact)
+    assert sum(node["m"] is not None and not node["x"] for node in nodes) == len(exact)
 
 
 def test_graph_dataset_level_draws_each_built_dataset_once_on_fixtures(tmp_path: Path) -> None:
@@ -183,3 +183,21 @@ def test_graph_dataset_level_draws_each_built_dataset_once_on_fixtures(tmp_path:
             shown.setdefault(node["d"], set()).add(owners.get(node["d"], node["p"]))
     split = {dataset for dataset, projects in shown.items() if len(projects) > 1}
     assert not split & set(owners)
+
+
+def test_model_lineage_view_has_one_box_per_external_table_on_fixtures(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    assert _build(FIXTURES / "config.yml", out) == 0
+    nodes = _embedded((out / "graph_view.html").read_text("utf-8"))["nodes"]
+
+    externals: dict[str, list[int]] = {}
+    for i, node in enumerate(nodes):
+        if node["x"] and node["r"]:
+            externals.setdefault(node["r"], []).append(i)
+    # fixtures: 16 external tables read by two sources of one project (no table read by both)
+    shared = [members for members in externals.values() if len(members) > 1]
+    assert len(shared) == 16
+    for members in shared:
+        heads = [i for i in members if nodes[i]["m"] is None]
+        assert len(heads) == 1
+        assert all(nodes[i]["m"] == heads[0] for i in members if i != heads[0])

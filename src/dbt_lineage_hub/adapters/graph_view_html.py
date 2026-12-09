@@ -125,7 +125,7 @@ svg.drag{cursor:grabbing}
 .bg{fill:var(--panel)}
 .box{fill-opacity:.16;stroke-width:1.4;transition:fill-opacity .15s}
 .node:hover .box,.lnode:hover .box{fill-opacity:.3}
-.ext .box{stroke-dasharray:4 3}
+.ext .box,.ext .half:not(.seg){stroke-dasharray:4 3}
 .focus .box{stroke:var(--text)!important;stroke-width:2.6;fill-opacity:.36}
 .node text,.lnode text{font-size:12px;fill:var(--text);pointer-events:none}
 .lnode .sub{font-size:10px;fill:var(--muted)}
@@ -642,7 +642,7 @@ zoomEl.addEventListener("click", e => {
 const nameCount = new Map();
 N.forEach(n => nameCount.set(n.n, (nameCount.get(n.n) || 0) + 1));
 // the project is named only when the same name exists elsewhere
-const nodeLabel = i => nameCount.get(N[i].n) > 1 ? `${N[i].n} (${N[i].p})` : N[i].n;
+const nodeLabel = i => nameCount.get(N[i].n) > 1 ? `${N[i].n} (${sharedExt(R(i)) ? "external" : N[i].p})` : N[i].n;
 const mqEl = document.getElementById("mq"), dirEl = document.getElementById("dir"), depthEl = document.getElementById("depth");
 let lin = null, pushNext = false;
 // a project name in a darker shade of its color, readable as text
@@ -677,9 +677,9 @@ function suggest() {
   sugg = found.slice(0, 12).map(f => boxIds[f[4]]);
   active = sugg.length ? 0 : -1;
   msugEl.innerHTML = sugg.map((i, k) => {
-    const n = N[i], rs = mergedReaders(i);
-    return `<li role="option" id="ms${k}" data-i="${i}"><i class="t t-${n.t}" style="border-color:${color(n.p)};background:color-mix(in oklab, ${color(n.p)} 22%, white)"></i>`
-      + `<span class="nm">${n.t === "snapshot" ? "◷ " : ""}${esc(n.n)}</span><span class="pj" style="color:${darker(n.p)}">${esc(n.p)}`
+    const n = N[i], rs = mergedReaders(i), c = boxColor(i), shared = sharedExt(i);
+    return `<li role="option" id="ms${k}" data-i="${i}"><i class="t t-${n.t}" style="border-color:${c};background:color-mix(in oklab, ${c} 22%, white)"></i>`
+      + `<span class="nm">${n.t === "snapshot" ? "◷ " : ""}${esc(n.n)}</span><span class="pj" style="color:${shared ? "var(--muted)" : darker(n.p)}">${shared ? "external" : esc(n.p)}`
       + (rs.length ? `<span class="dots" title="read by ${esc(rs.join(", "))}">${rs.slice(0, MAXREADERS).map(p => `<i style="background:${color(p)}"></i>`).join("")}</span>` : "")
       + `</span><span class="rl">${esc(n.r || n.id)}</span></li>`;
   }).join("")
@@ -726,15 +726,25 @@ function lineageWalk(start, adj, limit) {
   }
   return dist;
 }
-// projects of the sources merged into `i`, shown as bands; hidden projects left out
-const mergedReaders = i => [...new Set(members[i].slice(1).map(m => N[m].p))].filter(p => !hidden.has(p)).sort();
+// projects reading a box, shown as bands: those of the sources merged into a producer's box or, for an
+// external table, of all its sources (none when they all belong to one project); hidden projects left out
+const readersOf = i => {
+  const ms = members[i];
+  if (ms.length === 1) return [];
+  const ps = new Set((N[i].x ? ms : ms.slice(1)).map(m => N[m].p));
+  return N[i].x && ps.size < 2 ? [] : [...ps];
+};
+const mergedReaders = i => readersOf(i).filter(p => !hidden.has(p)).sort();
+// an external table read by several projects (external_merge_map in domain/lineage_view.py): a neutral box
+const sharedExt = i => N[i].x && readersOf(i).length > 1;
+const boxColor = i => sharedExt(i) ? "#8b93a1" : color(N[i].p);
 // frontier node: left half of the outline in the producer color, right half split between the reading projects
 // box outline with left corner radius `rl` and right corner radius `rr` (rr = H / 2: round end, like a source)
 const boxPath = (W, H, rl, rr) => `M${rl},0 H${W - rr} A${rr},${rr} 0 0 1 ${W},${rr} V${H - rr} A${rr},${rr} 0 0 1 ${W - rr},${H} H${rl} A${rl},${rl} 0 0 1 0,${H - rl} V${rl} A${rl},${rl} 0 0 1 ${rl},0 Z`;
-function frontier(g, n, bands, rx) {
+function frontier(g, left, bands, rx) {
   // hybrid shape: producer corners on the left (model or seed), source round end on the right
   const W = LNW, H = LNH, l = rx, r = H / 2, cx = W / 2;
-  el("path", {class: "half", stroke: color(n.p), d: `M${cx},0 H${l} A${l},${l} 0 0 0 0,${l} V${H - l} A${l},${l} 0 0 0 ${l},${H} H${cx}`}, g);
+  el("path", {class: "half", stroke: left, d: `M${cx},0 H${l} A${l},${l} 0 0 0 0,${l} V${H - l} A${l},${l} 0 0 0 ${l},${H} H${cx}`}, g);
   const right = `M${cx},0 H${W - r} A${r},${r} 0 0 1 ${W - r},${H} H${cx}`;
   const shown = bands.slice(0, MAXREADERS);
   // one continuous piece per reading project along the right half, separated by small gaps
@@ -760,7 +770,7 @@ function renderLineage() {
   const column = new Map();
   for (const [i, k] of upD) column.set(i, -k);
   for (const [i, k] of downD) if (!column.has(i) || k <= -column.get(i)) column.set(i, k);
-  const shown = i => !hidden.has(N[i].p) || mergedReaders(i).length > 0;
+  const shown = i => (!sharedExt(i) && !hidden.has(N[i].p)) || mergedReaders(i).length > 0;
   for (const i of [...column.keys()]) if (i !== focus && !shown(i)) column.delete(i);
   const cols = new Map();
   for (const [i, l] of column) (cols.get(l) || cols.set(l, []).get(l)).push(i);
@@ -769,7 +779,7 @@ function renderLineage() {
     cols.get(l).sort((a, b) => N[a].p.localeCompare(N[b].p) || N[a].n.localeCompare(N[b].n) || N[a].id.localeCompare(N[b].id))
       .forEach((i, r) => pos.set(i, [(l - lv[0]) * COLW, r * LROW]));
   }
-  lineageProjects = tally([...pos.keys()].flatMap(i => [N[i].p, ...mergedReaders(i)]));
+  lineageProjects = tally([...pos.keys()].flatMap(i => sharedExt(i) ? mergedReaders(i) : [N[i].p, ...mergedReaders(i)]));
   const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map(), drawn = new Set();
   let links = 0, merged = 0;
   for (const e of E) {
@@ -786,7 +796,7 @@ function renderLineage() {
     links++;
   }
   for (const [i, [x, y]] of pos) {
-    const n = N[i], bands = mergedReaders(i), sources = members[i].slice(1);
+    const n = N[i], shared = sharedExt(i), c = boxColor(i), bands = mergedReaders(i), sources = shared ? members[i] : members[i].slice(1);
     if (sources.length) merged++;
     const g = el("g", {class: "lnode" + (i === focus ? " focus" : "") + (n.x ? " ext" : "") + (bands.length ? " duo" : ""), transform: `translate(${x},${y})`}, ng);
     // the shape tells the type (the fill is the project): source = pill, seed = square corners, model and snapshot = rounded
@@ -794,22 +804,26 @@ function renderLineage() {
     if (bands.length) {
       const d = boxPath(LNW, LNH, rx, LNH / 2);
       el("path", {class: "bg", d}, g);
-      el("path", {class: "box", d, fill: color(n.p), stroke: color(n.p)}, g);
+      el("path", {class: "box", d, fill: c, stroke: c}, g);
     } else {
       el("rect", {class: "bg", width: LNW, height: LNH, rx}, g);
-      el("rect", {class: "box", width: LNW, height: LNH, rx, fill: color(n.p), stroke: color(n.p)}, g);
+      el("rect", {class: "box", width: LNW, height: LNH, rx, fill: c, stroke: c}, g);
     }
-    if (bands.length) frontier(g, n, bands, rx);
+    if (bands.length) frontier(g, c, bands, rx);
     const cut = (s, m) => s.length > m ? s.slice(0, m - 1) + "…" : s;
     el("text", {x: tx, y: 17}, g).textContent = (n.t === "snapshot" ? "◷ " : "") + cut(n.n, 34) + (n.x ? "  ⚠ external" : n.o !== null ? "  ↺ same project" : "");
-    // project (in its color) and schema; the full relation, with the database, is on hover
+    // project (in its color) and schema, or the dataset of an external table read by several projects;
+    // the full relation, with the database, is on hover
     const sub = el("text", {x: tx, y: 33, class: "sub"}, g), schema = schemaOf(n);
-    el("tspan", {class: "pj", style: `fill:${darker(n.p)}`}, sub).textContent = cut(n.p, 30);
-    if (schema) sub.appendChild(document.createTextNode(cut(` · ${schema}`, Math.max(8, 44 - Math.min(n.p.length, 30)))));
+    if (shared) sub.textContent = cut(n.d || "", 44);
+    else {
+      el("tspan", {class: "pj", style: `fill:${darker(n.p)}`}, sub).textContent = cut(n.p, 30);
+      if (schema) sub.appendChild(document.createTextNode(cut(` · ${schema}`, Math.max(8, 44 - Math.min(n.p.length, 30)))));
+    }
     // short hover text: what, where, and the one fact that matters for this node
     const readBy = bands.map(bp => { const k = sources.filter(m => N[m].p === bp).length; return k > 1 ? `${bp} (${k} sources)` : bp; });
-    const notes = [n.x ? "external source: no producer found" : "", n.o !== null ? `produced in this project by ${N[n.o].n}, not linked` : "", readBy.length ? "read by " + readBy.join(", ") : ""].filter(Boolean);
-    el("title", {}, g).textContent = [`${n.n} · ${n.t} · ${n.p}`, n.r || "no relation", ...notes].join("\\n");
+    const notes = [n.x ? (shared ? "external table: no producer in the hub" : "external source: no producer found") : "", n.o !== null ? `produced in this project by ${N[n.o].n}, not linked` : "", readBy.length ? "read by " + readBy.join(", ") : ""].filter(Boolean);
+    el("title", {}, g).textContent = [shared ? `${n.n} · external table` : `${n.n} · ${n.t} · ${n.p}`, n.r || "no relation", ...notes].join("\\n");
     g.addEventListener("mouseenter", () => {
       // keep the hovered node, its direct links and the nodes at their other end
       const near = new Set([i]);

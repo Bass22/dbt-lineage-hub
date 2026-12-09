@@ -11,6 +11,7 @@ from dbt_lineage_hub.domain.lineage_view import (
     _oklab,
     build_lineage_view,
     dataset_projects,
+    external_merge_map,
     merge_map,
     most_read,
     project_colors,
@@ -193,6 +194,25 @@ def test_dataset_projects_name_the_only_project_building_tables_in_a_dataset() -
     # built by several projects, by none (external), or only by ephemeral models: no project
     assert owners == {"db.sales": ProjectId("prod")}
     assert build_lineage_view(graph).dataset_projects == owners
+
+
+def test_view_merges_the_external_sources_of_one_table() -> None:
+    a, copy = source("a", "events", schema="raw"), source("a", "events_copy", schema="raw")
+    twin = Node(copy.id, copy.resource_type, copy.name, a.relation)
+    b, lonely = source("b", "events", schema="raw"), source("c", "clicks", schema="raw")
+    prod, matched = model("p", "orders"), source("b", "orders")
+    report_a, report_b = model("a", "report"), model("b", "report")
+    nodes = [a, twin, b, lonely, prod, matched, report_a, report_b]
+    edges = [declared(a, report_a), declared(b, report_b), match(prod, matched)]
+
+    view = build_lineage_view(LineageGraph(nodes, edges))
+
+    # external sources of one relation share the box of the first by id, whatever their project
+    assert external_merge_map(view.nodes) == {twin.id: a.id, b.id: a.id}
+    assert view.merged == {twin.id: a.id, b.id: a.id, matched.id: prod.id}
+    # the external table box reaches the readers of every project
+    reached = traverse(view.edges, b.id, Direction.DOWNSTREAM, None, view.merged)
+    assert reached == {a.id, report_a.id, report_b.id}
 
 
 def test_traverse_with_merge_map_counts_merged_matches_as_no_level() -> None:
