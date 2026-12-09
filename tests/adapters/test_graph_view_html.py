@@ -167,3 +167,23 @@ def test_graph_view_embeds_same_table_merge(tmp_path: Path) -> None:
     for label in ("model", "source", "seed", "model read as a source", "snapshot"):
         assert f"{label}</span>" in html
     assert "rs=" not in html and "Merge same table" not in html
+
+
+def test_graph_view_opens_on_model_lineage_with_a_start_screen(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # Model lineage is the first tab and the default view; a shared link keeps its view
+    tabs = re.findall(r'name="view" value="(\w+)"( checked)?', html)
+    assert tabs == [("lineage", " checked"), ("table", ""), ("graph", "")]
+    assert 'let mode = "lineage"' in html
+    assert '["table", "graph"].includes(wantedView)' in html
+    # start screen: search, summary and the tables read by the most projects
+    for part in ('id="welcome"', 'id="wsearch"', 'id="wsum"', 'id="wtop"'):
+        assert part in html
+    data = _embedded(html)
+    ids = [node["id"] for node in data["nodes"]]
+    assert data["top"] and all(ids[i].split(":", 1)[1].startswith("model.") for i in data["top"])

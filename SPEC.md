@@ -152,7 +152,7 @@ The result is deterministic for the same inputs and configuration.
 
 A single file: graph data embedded as JSON, vanilla JS and CSS inline, **no CDN, no server, no network access**. It opens by double-click. It is deterministic for the same inputs and configuration. Project colors (see *One color per project* below) and the legend are shared by all views; the current view and focus are kept in the URL hash (`#view=<table|graph|lineage>&focus=<key>`, plus `dir=up|down` and `depth=<n>` in the lineage view) so a state can be shared.
 
-**Layout.** The toolbar has two rows: the views with their own controls, then the legend and the focus chip, so the legend does not move when the view changes. When nothing can be displayed (no model selected, no link matching the filters), a hint says what to do. Animations are short and disabled when the system asks for reduced motion.
+**Layout.** The toolbar has two rows: the views with their own controls, then the legend and the focus chip, so the legend does not move when the view changes. When no link matches the filters, a hint says what to do. Animations are short and disabled when the system asks for reduced motion.
 
 **Table view** (existing). One row per *(producer project, producer dataset, consumer project)* built from matching edges: number of produced tables and of consumer models. Columns are sortable; a row expands into the produced tables, their relation, the consuming models and the method / status. Pending candidates are flagged. A **consumer depth selector** (`direct` by default, 2 to 5, unlimited; `cdepth=<2..5|all>` in the URL hash) sets how far downstream of each matched source consumers are followed, across projects, through dbt and matching edges; the model count, the details and the free-text filter follow it. It also applies to the project level of the Graph view.
 
@@ -165,10 +165,9 @@ Clicking a project node focuses on it and shows the dataset level; clicking a da
 
 **Shared filters** (existing). Free-text filter (project, dataset, table, model); clicking a project or dataset focuses on it, and a chip clears the focus. **Legend project toggles** apply to all views: in the Table and Graph views (both levels), a hidden project removes every row or link where it is the producer or the consumer.
 
-**Model lineage view** (backlog M9). A third view, no separate file. Requirements:
+**Model lineage view** (backlog M9, T90). The first tab and the default view, no separate file; a shared link keeps its view (`#view=table`, `#view=graph`). Requirements:
 
-
-
+- **Start screen**: with no model selected, the view shows the search in the middle, a one-line summary (projects, models, sources) and up to 8 entry points: the tables read by the most projects through confirmed matches, the best table of each producer project first, each with its producer color and the colors of its reading projects. Clicking one opens its lineage; clearing the search goes back to the start screen. The direction, depth and legend rows are hidden there.
 - **Model filter**: search box with autocompletion on model name, `unique_id` or relation; selecting a model focuses the view on it. Seeds, snapshots and sources can also be selected. A suggestion shows the project only when the name exists more than once. Typing opens nothing by itself: the view changes when a suggestion is picked or on Enter. Several matches that end in the same box open it; otherwise the view says how many nodes match, or that none does.
 - **Dependencies shown**: the focused model and all its upstream and downstream dependencies, **across projects**, following both dbt dependencies and matching edges. A toggle chooses upstream, downstream or both; a depth selector limits the traversal (default: unlimited).
 - **Same table, one box**: a producer and the sources linked to it by an `exact` match read the same relation; they are shown as **one box** (the producer's). `configured` and `pending` matches are not merged: their relations may differ, so they keep two boxes and a styled link. Selecting one of the merged sources focuses that box. A merged match is not a traversal level: the depth counts dbt dependencies and unmerged matches only.
