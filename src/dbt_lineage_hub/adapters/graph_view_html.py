@@ -284,22 +284,28 @@ function renderLegend() {
   keyBtnEl.classList.toggle("off", !fold);
   if (!fold) closeKey();
   let cut = 0;
+  // the line keeps a prefix: from the first chip that does not fit, every chip goes behind "+N" (cutting one
+  // must not let a later, less present one come back)
   const cutOverflow = () => {
-    const end = legendEl.getBoundingClientRect().right + 0.5;
-    let n = 0;
-    for (const b of legendEl.children) if (!b.classList.contains("cut") && b.getBoundingClientRect().right > end) { b.classList.add("cut"); n++; }
-    return n;
+    const chips = [...legendEl.children], end = legendEl.getBoundingClientRect().right + 0.5;
+    const first = chips.findIndex(b => !b.classList.contains("cut") && b.getBoundingClientRect().right > end);
+    if (first >= 0) chips.slice(first).forEach(b => b.classList.add("cut"));
+    return chips.filter(b => b.classList.contains("cut")).length;
   };
+  const inView = b => b.classList.contains("cut") && !hidden.has(b.dataset.p);
   if (legendEl.scrollWidth > legendEl.clientWidth + 1) {
     const order = byWeight(present);
     legendEl.replaceChildren(...listed.sort((a, b) => hidden.has(a) - hidden.has(b) || order(a, b)).map(p => legendBtn.get(p)));
+    // measured with the widest label the button takes: "+N", or "All (N)" when only hidden projects go behind
     moreEl.textContent = "+999"; moreEl.classList.remove("off");
     cut = cutOverflow();
-    // every chip fits next to "+N" but not next to "All projects (N)": a shorter label
-    if (cut === 0) { moreEl.textContent = `All (${projects.length})`; cut = cutOverflow(); }
+    if (![...legendEl.children].some(inView)) { moreEl.textContent = `All (${projects.length})`; cut = cutOverflow(); }
   }
-  if (cut > 0) moreEl.textContent = `+${cut}`;
-  moreEl.title = cut > 0 ? `${cut} more projects in this view, and every other project` : "Every project, not only those of this view";
+  // N counts the projects of the view behind "+N", not the hidden ones listed to be shown again
+  const chips = [...legendEl.children];
+  const behind = chips.filter(b => b.classList.contains("cut") && !hidden.has(b.dataset.p)).length;
+  if (behind > 0) moreEl.textContent = `+${behind}`;
+  moreEl.title = behind > 0 ? `${behind} more projects in this view, and every other project` : "Every project, not only those of this view";
   moreEl.classList.toggle("off", cut === 0 && !others);
   if (!panelEl.classList.contains("off")) renderPanel();
 }
@@ -319,7 +325,12 @@ function renderPanel() {
 function openPanel(open) {
   panelEl.classList.toggle("off", !open);
   moreEl.setAttribute("aria-expanded", open);
-  if (open) { lpqEl.value = ""; renderPanel(); if (projects.length > 12) lpqEl.focus({preventScroll: true}); }
+  if (!open) return;
+  lpqEl.value = "";
+  renderPanel();
+  // under its button, kept inside the row
+  panelEl.style.left = `${Math.max(14, Math.min(moreEl.offsetLeft, row2El.clientWidth - panelEl.offsetWidth - 14))}px`;
+  if (projects.length > 12) lpqEl.focus({preventScroll: true});
 }
 function closeKey() { elegendEl.classList.remove("open", "pop"); keyBtnEl.setAttribute("aria-expanded", false); }
 moreEl.addEventListener("click", () => openPanel(panelEl.classList.contains("off")));
@@ -337,10 +348,12 @@ keyBtnEl.addEventListener("click", () => {
   if (elegendEl.classList.contains("open")) { closeKey(); return; }
   elegendEl.classList.add("open", "pop"); keyBtnEl.setAttribute("aria-expanded", true);
 });
-// the pop-ups close on a click elsewhere or on Escape
+// the pop-ups close on a click elsewhere or on Escape; the path of the click is taken when it happens, so a
+// line of the list drawn again by that click still counts as inside
 document.addEventListener("click", e => {
-  if (!panelEl.classList.contains("off") && !e.target.closest("#legendpanel, #legendmore")) openPanel(false);
-  if (elegendEl.classList.contains("open") && !e.target.closest("#elegend, #keybtn")) closeKey();
+  const path = e.composedPath();
+  if (!panelEl.classList.contains("off") && !path.includes(panelEl) && !path.includes(moreEl)) openPanel(false);
+  if (elegendEl.classList.contains("open") && !path.includes(elegendEl) && !path.includes(keyBtnEl)) closeKey();
 });
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
