@@ -51,12 +51,14 @@ input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-s
 #mqwrap.editing #crumbs{display:none}
 .pop{position:absolute;top:calc(100% + 4px);z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(16,24,40,.16)}
 #msug{left:0;right:0;margin:0;padding:4px;min-width:300px;max-height:min(60vh,440px);overflow:auto;list-style:none;text-align:left}
-#msug li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:1px 8px;padding:6px 8px;border-radius:6px;cursor:pointer}
+#msug li{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:1px 8px;padding:6px 8px;border-radius:6px;cursor:pointer}
 #msug li.on{background:#eef3ff}
 #msug li:hover{background:var(--soft)}
 #msug .t{width:16px;height:10px;border:1.4px solid;border-radius:3px}
 #msug .t-source{border-radius:5px}
 #msug .t-seed{border-radius:0}
+#msug .pc{justify-self:center;width:12px;height:12px;border-radius:50%}
+#msug .t-ds{justify-self:center;width:11px;height:11px;border-radius:2px}
 #msug .nm{overflow:hidden;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
 #msug .pj{font-size:12px;font-weight:600;white-space:nowrap}
 #msug .rl{grid-column:2/4;overflow:hidden;color:var(--muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
@@ -167,7 +169,7 @@ svg.drag{cursor:grabbing}
 <div class="row">
 <a id="home" class="brand" href="#view=lineage" title="All projects"><strong>dbt lineage</strong> <span>cross-project</span></a>
 <span id="lvlsw" class="seg" role="radiogroup" aria-label="Level"><label><input type="radio" name="lvl" value="project"><span>Projects</span></label><label><input type="radio" name="lvl" value="dataset"><span>Datasets</span></label><label><input type="radio" name="lvl" value="model" checked><span>Models</span></label></span>
-<span id="mqwrap"><input id="mq" type="search" placeholder="Search a model, source, table or project" aria-label="Model" role="combobox" aria-expanded="false" aria-controls="msug" aria-autocomplete="list" autocomplete="off"><div id="crumbs" class="off"></div><ul id="msug" class="pop off" role="listbox" aria-label="Matching nodes"></ul></span>
+<span id="mqwrap"><input id="mq" type="search" placeholder="Search a project, dataset, model or table" aria-label="Search" role="combobox" aria-expanded="false" aria-controls="msug" aria-autocomplete="list" autocomplete="off"><div id="crumbs" class="off"></div><ul id="msug" class="pop off" role="listbox" aria-label="Matching items"></ul></span>
 <span id="lctl">
 <select id="dir" aria-label="Direction"><option value="both">⇄ Both ways</option><option value="up">← Upstream</option><option value="down">→ Downstream</option></select>
 <select id="depth" aria-label="Depth"><option value="">Depth: auto</option><option value="all">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
@@ -430,8 +432,8 @@ function autoDepth(least, ...walks) {
 // a project name in a darker shade of its color, readable as text
 const darker = p => `color-mix(in oklab, ${color(p)} 62%, #1c2330)`;
 const schemaOf = n => n.d ? n.d.slice(n.d.indexOf(".") + 1) : "";
-// suggestions: one entry per box (a source merged into its producer's box is the same table), with its
-// project and relation; typing only lists them, a pick or Enter opens the lineage
+// suggestions: projects, datasets and one entry per box (a source merged into its producer's box is the same
+// table), with its project and relation; typing only lists them, a pick or Enter opens the lineage at their level
 const msugEl = document.getElementById("msug"), boxIds = [];
 N.forEach((n, i) => { if (n.m === null) boxIds.push(i); });
 const hay = boxIds.map(i => `${N[i].n} ${N[i].p} ${N[i].r || ""} ${N[i].id}`.toLowerCase());
@@ -441,14 +443,24 @@ function closeSugg() {
   sugg = []; active = -1;
 }
 function markActive() {
-  msugEl.querySelectorAll("li[data-i]").forEach((li, k) => { li.classList.toggle("on", k === active); li.setAttribute("aria-selected", k === active); });
+  msugEl.querySelectorAll("li[data-k]").forEach((li, k) => { li.classList.toggle("on", k === active); li.setAttribute("aria-selected", k === active); });
   const on = msugEl.querySelector("li.on");
   if (on) { on.scrollIntoView({block: "nearest"}); mqEl.setAttribute("aria-activedescendant", on.id); }
 }
-// one suggestion: shape, name, project in its color (or "external"), the colors of its readers, relation
-function modelItem(i, k) {
-  const n = N[i], rs = mergedReaders(i), c = boxColor(i), shared = sharedExt(i);
-  return `<li role="option" id="ms${k}" data-i="${i}"><i class="t t-${n.t}" style="border-color:${c};background:color-mix(in oklab, ${c} 22%, white)"></i>`
+// one suggestion: shape, name, project in its color (or "external"), the colors of its readers, relation;
+// a project or a dataset with what it holds
+function itemHtml(o, k) {
+  if (o.kind === "project") {
+    return `<li role="option" id="ms${k}" data-k="${k}"><i class="pc" style="background:${color(o.key)}"></i><span class="nm">${esc(o.key)}</span>`
+      + `<span class="pj" style="color:var(--muted)">project</span><span class="rl">${plural(projModels.get(o.key) || 0, "model")} · ${plural(projDatasets.get(o.key) || 0, "dataset")}</span></li>`;
+  }
+  if (o.kind === "dataset") {
+    const owner = ownerOf(o.key), c = color(owner), label = datasetLabel(o.key), full = datasetName(o.key);
+    return `<li role="option" id="ms${k}" data-k="${k}"><i class="t t-ds" style="border-color:${c};background:color-mix(in oklab, ${c} 22%, white)"></i><span class="nm">${esc(label)}</span>`
+      + `<span class="pj" style="color:${darker(owner)}">${esc(owner)}</span><span class="rl">dataset · ${label === full ? "" : esc(full) + " · "}${plural((dsMembers.get(o.key) || new Set()).size, "table")}</span></li>`;
+  }
+  const i = o.key, n = N[i], rs = mergedReaders(i), c = boxColor(i), shared = sharedExt(i);
+  return `<li role="option" id="ms${k}" data-k="${k}"><i class="t t-${n.t}" style="border-color:${c};background:color-mix(in oklab, ${c} 22%, white)"></i>`
     + `<span class="nm">${n.t === "snapshot" ? "◷ " : ""}${esc(n.n)}</span><span class="pj" style="color:${shared ? "var(--muted)" : darker(n.p)}">${shared ? "external" : esc(n.p)}`
     + (rs.length ? `<span class="dots" title="read by ${esc(rs.join(", "))}">${rs.slice(0, MAXREADERS).map(p => `<i style="background:${color(p)}"></i>`).join("")}</span>` : "")
     + `</span><span class="rl">${esc(n.r || n.id)}</span></li>`;
@@ -456,31 +468,38 @@ function modelItem(i, k) {
 // an empty search lists the entry points: the tables read by the most projects (most_read)
 function suggestDefaults() {
   if (!D.top.length) { closeSugg(); return; }
-  sugg = D.top.map(R);
+  sugg = D.top.map(i => ({kind: "model", key: R(i), hay: ""}));
   active = -1;
-  msugEl.innerHTML = `<li class="more head" aria-disabled="true">Read by the most projects</li>` + sugg.map(modelItem).join("");
+  msugEl.innerHTML = `<li class="more head" aria-disabled="true">Read by the most projects</li>` + sugg.map(itemHtml).join("");
   msugEl.classList.remove("off"); mqEl.setAttribute("aria-expanded", "true");
   markActive();
 }
 function suggest() {
   const q = mqEl.value.trim().toLowerCase();
   if (!q) { suggestDefaults(); return; }
-  const words = q.split(/ +/), found = [];
+  const words = q.split(/ +/), found = [], score = nm => nm === q ? 0 : nm.startsWith(words[0]) ? 1 : nm.includes(words[0]) ? 2 : 3;
+  // best text match first, then projects, datasets, tables built in the hub, the most read first
+  for (const o of extras()) if (words.every(w => o.hay.includes(w))) found.push([Math.min(score(o.name), o.owner ? score(o.owner) : 3), o.kind === "project" ? -2 : -1, 0, o.name.length, o]);
   for (let k = 0; k < boxIds.length; k++) {
     if (!words.every(w => hay[k].includes(w))) continue;
     const i = boxIds[k], nm = N[i].n.toLowerCase();
-    // best text match first, then tables built in the hub, the most read first
-    found.push([nm === q ? 0 : nm.startsWith(words[0]) ? 1 : nm.includes(words[0]) ? 2 : 3, N[i].t === "source" ? 1 : 0, -members[i].length, nm.length, k]);
+    found.push([score(nm), N[i].t === "source" ? 1 : 0, -members[i].length, nm.length, {kind: "model", key: i, hay: hay[k]}]);
   }
-  found.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || hay[a[4]].localeCompare(hay[b[4]]));
-  sugg = found.slice(0, 12).map(f => boxIds[f[4]]);
+  found.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || a[4].hay.localeCompare(b[4].hay));
+  sugg = found.slice(0, 12).map(f => f[4]);
   active = sugg.length ? 0 : -1;
-  msugEl.innerHTML = sugg.map(modelItem).join("")
+  msugEl.innerHTML = sugg.map(itemHtml).join("")
     + (found.length > sugg.length ? `<li class="more" aria-disabled="true">${(found.length - sugg.length).toLocaleString("en")} more: keep typing</li>` : "")
-    + (found.length ? "" : `<li class="more" aria-disabled="true">No model, source or table matches</li>`);
+    + (found.length ? "" : `<li class="more" aria-disabled="true">No project, dataset, model or table matches</li>`);
   msugEl.classList.remove("off"); mqEl.setAttribute("aria-expanded", "true");
   markActive();
 }
+// the projects and datasets the search finds, built on first use
+let extraPool = null;
+const extras = () => extraPool || (extraPool = [
+  ...projects.map(p => ({kind: "project", key: p, name: p.toLowerCase(), hay: p.toLowerCase()})),
+  ...[...dsMembers.keys()].map(k => ({kind: "dataset", key: k, name: datasetLabel(k).toLowerCase(), owner: ownerOf(k).toLowerCase(), hay: `${datasetName(k)} ${ownerOf(k)}`.toLowerCase()})),
+]);
 const LNW = 230, LNH = 42, COLW = 330, LROW = 58, MAXREADERS = 5;
 const edgeClass = e => e[2] === "declared" ? "e-declared" : e[4] === "pending" ? "e-pending" : e[3] === "configured" ? "e-configured" : "e-exact";
 
@@ -1074,8 +1093,12 @@ crumbsEl.addEventListener("mousedown", e => {
 });
 crumbsEl.addEventListener("click", e => { const b = e.target.closest("button[data-zl]"); if (b) zoomTo(b.dataset.zl); });
 mqEl.addEventListener("focus", () => mqwrapEl.classList.add("editing"));
-// a pick leaves the field, which then shows where the lineage opened
-const pickBox = i => { closeSugg(); openLineage(i); mqEl.blur(); };
+// a pick opens the lineage at its level and leaves the field, which then shows where it opened
+const pick = o => {
+  closeSugg();
+  if (o.kind === "model") openLineage(o.key); else focusOn(o.kind, [o.key]);
+  mqEl.blur();
+};
 mqEl.addEventListener("keydown", e => {
   if ((e.key === "ArrowDown" || e.key === "ArrowUp") && sugg.length) {
     e.preventDefault();
@@ -1083,9 +1106,9 @@ mqEl.addEventListener("keydown", e => {
     markActive();
   } else if (e.key === "Enter") {
     e.preventDefault();
-    if (sugg.length && active >= 0) { pickBox(sugg[active]); return; }
+    if (sugg.length && active >= 0) { pick(sugg[active]); return; }
     const v = mqEl.value.trim(), r = resolveNode(v, true);
-    if (r && r.i !== undefined) pickBox(r.i);
+    if (r && r.i !== undefined) pick({kind: "model", key: r.i});
     else if (v) statsEl.textContent = r ? `${r.many} nodes match "${v}": pick one in the list` : `No node matches "${v}"`;
   } else if (e.key === "Escape") {
     e.preventDefault();
@@ -1095,8 +1118,8 @@ mqEl.addEventListener("keydown", e => {
 });
 msugEl.addEventListener("mousedown", e => e.preventDefault());
 msugEl.addEventListener("click", e => {
-  const li = e.target.closest("li[data-i]");
-  if (li) pickBox(+li.dataset.i);
+  const li = e.target.closest("li[data-k]");
+  if (li) pick(sugg[+li.dataset.k]);
 });
 mqEl.addEventListener("blur", () => { mqwrapEl.classList.remove("editing"); closeSugg(); if (foc !== null && !mqEl.value.trim()) mqEl.value = foc.label; });
 dirEl.addEventListener("change", () => { opened = new Set(); show(); });
