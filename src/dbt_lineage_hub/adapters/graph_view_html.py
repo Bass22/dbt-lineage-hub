@@ -110,6 +110,7 @@ svg.drag{cursor:grabbing}
 .focus .box{stroke:var(--text)!important;stroke-width:2.6;fill-opacity:.36}
 .node text,.lnode text{font-size:12px;fill:var(--text);pointer-events:none}
 .lnode .sub{font-size:10px;fill:var(--muted)}
+.lnode .pj{font-weight:600}
 .half{fill:none;stroke-width:2.6}
 .seg{stroke-linecap:round}
 .duo .box{stroke:none!important}
@@ -143,6 +144,7 @@ svg.drag{cursor:grabbing}
 #wtop button:hover{background:var(--soft);border-color:#ccd2db}
 #wtop .chip{margin:0}
 #wtop .nm{font-weight:600;white-space:nowrap}
+#wtop .rel b{font-weight:600}
 #wtop .rel{flex:1;min-width:0;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
 #wtop .dots{display:inline-flex;gap:3px}
 #wtop .dots i{width:9px;height:9px;border-radius:50%}
@@ -311,7 +313,7 @@ const dbOf = (() => {
 const projectLabel = p => dbOf.has(p) ? `${p} (${dbOf.get(p)})` : p;
 const labelOf = key => {
   const [kind, a] = key.split("|");
-  if (kind === "C" || kind === "PP") return projectLabel(a);
+  if (kind === "C" || kind === "PP") return a;
   return key.split("|").slice(1).join(" · ");
 };
 const keyProject = key => key.split("|")[1];
@@ -416,7 +418,7 @@ function graphLinks() {
   for (const g of visible()) {
     const pair = `${g.pp}|${g.cp}`;
     const o = out.get(pair) || out.set(pair, {l: `PP|${g.pp}`, r: `C|${g.cp}`, tables: new Set(), models: new Set(), pending: false,
-      title: `${projectLabel(g.pp)} → ${projectLabel(g.cp)}`}).get(pair);
+      title: `${g.pp} → ${g.cp}`}).get(pair);
     g.rows.forEach(r => { o.tables.add(r.p); r.cons.forEach(c => o.models.add(c)); });
     o.pending = o.pending || g.pending;
   }
@@ -460,7 +462,7 @@ function renderGraph() {
     // the database is implied by the project, unless the dataset lies in another one (external dataset)
     const shownText = text.replace(` · ${dbOf.get(project)}.`, " · "), max = Math.floor(w / 6.6);
     el("text", {x: 9, y: 18}, g).textContent = shownText.length > max ? shownText.slice(0, max - 1) + "…" : shownText;
-    el("title", {}, g).textContent = text + (drill ? "\\n(click to focus and show the dataset level)" : "\\n(click to focus on its dependencies)");
+    el("title", {}, g).textContent = (drill ? projectLabel(project) : text) + (drill ? "\\n(click to focus and show the dataset level)" : "\\n(click to focus on its dependencies)");
     g.addEventListener("mouseenter", () => {
       vp.querySelectorAll(".edge, .lbl").forEach(e => e.classList.toggle("dim", !e._k.includes(key)));
       els.forEach((n, k) => n.classList.toggle("dim", k !== key && !links.some(s => s.l === key && s.r === k || s.r === key && s.l === k)));
@@ -546,6 +548,7 @@ const mqEl = document.getElementById("mq"), dirEl = document.getElementById("dir
 let lin = null, pushNext = false;
 // a project name in a darker shade of its color, readable as text
 const darker = p => `color-mix(in oklab, ${color(p)} 62%, #1c2330)`;
+const schemaOf = n => n.d ? n.d.slice(n.d.indexOf(".") + 1) : "";
 // suggestions: one entry per box (a source merged into its producer's box is the same table), with its
 // project and relation; typing only lists them, a pick or Enter opens the lineage
 const msugEl = document.getElementById("msug"), boxIds = [];
@@ -700,7 +703,10 @@ function renderLineage() {
     if (bands.length) frontier(g, n, bands, rx);
     const cut = (s, m) => s.length > m ? s.slice(0, m - 1) + "…" : s;
     el("text", {x: tx, y: 17}, g).textContent = (n.t === "snapshot" ? "◷ " : "") + cut(n.n, 34) + (n.x ? "  ⚠ external" : n.o !== null ? "  ↺ same project" : "");
-    el("text", {x: tx, y: 33, class: "sub"}, g).textContent = cut(n.r || "no relation", 44);
+    // project (in its color) and schema; the full relation, with the database, is on hover
+    const sub = el("text", {x: tx, y: 33, class: "sub"}, g), schema = schemaOf(n);
+    el("tspan", {class: "pj", style: `fill:${darker(n.p)}`}, sub).textContent = cut(n.p, 30);
+    if (schema) sub.appendChild(document.createTextNode(cut(` · ${schema}`, Math.max(8, 44 - Math.min(n.p.length, 30)))));
     // short hover text: what, where, and the one fact that matters for this node
     const readBy = bands.map(bp => { const k = sources.filter(m => N[m].p === bp).length; return k > 1 ? `${bp} (${k} sources)` : bp; });
     const notes = [n.x ? "external source: no producer found" : "", n.o !== null ? `produced in this project by ${N[n.o].n}, not linked` : "", readBy.length ? "read by " + readBy.join(", ") : ""].filter(Boolean);
@@ -739,7 +745,7 @@ const confirmedReaders = i => [...new Set(down[i].map(ei => E[ei]).filter(e => e
 const wtopEl = document.getElementById("wtop");
 wtopEl.innerHTML = D.top.map(i => {
   const n = N[i], rs = confirmedReaders(i);
-  return `<li><button type="button" data-i="${i}" title="Open the lineage of ${esc(n.n)}">${chip(n.p)}<span class="nm">${esc(n.n)}</span><span class="rel">${esc(n.r || "")}</span>`
+  return `<li><button type="button" data-i="${i}" title="Open the lineage of ${esc(n.n)}">${chip(n.p)}<span class="nm">${esc(n.n)}</span><span class="rel" title="${esc(n.r || "")}"><b style="color:${darker(n.p)}">${esc(n.p)}</b>${schemaOf(n) ? " · " + esc(schemaOf(n)) : ""}</span>`
     + `<span class="dots">${rs.slice(0, MAXREADERS).map(p => `<i style="background:${color(p)}" title="${esc(p)}"></i>`).join("")}</span><span class="cnt">${rs.length} project${rs.length > 1 ? "s" : ""}</span></button></li>`;
 }).join("");
 document.getElementById("wtoph").classList.toggle("off", !D.top.length);
