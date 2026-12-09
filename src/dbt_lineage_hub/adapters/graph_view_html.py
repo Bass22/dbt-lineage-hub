@@ -112,20 +112,36 @@ svg.drag{cursor:grabbing}
 #zoom button:hover{background:var(--soft)}
 #zoom button:focus-visible{outline-offset:-2px}
 #hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;color:var(--muted);font-size:14px;text-align:center;pointer-events:none}
+#welcome{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:11vh 20px 40px;background:var(--panel)}
+#welcome>*{width:min(580px,100%)}
+#welcome h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
+#wsum{margin:4px 0 18px;color:var(--muted)}
+#welcome #mq{width:100%;max-width:none;height:44px;padding:0 14px;border-radius:10px;font-size:15px;box-shadow:0 1px 3px rgba(16,24,40,.08)}
+#welcome h2{margin:30px 0 8px;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+#wtop{margin:0;padding:0;list-style:none}
+#wtop li+li{margin-top:6px}
+#wtop button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .15s,border-color .15s}
+#wtop button:hover{background:var(--soft);border-color:#ccd2db}
+#wtop .chip{margin:0}
+#wtop .nm{font-weight:600;white-space:nowrap}
+#wtop .rel{flex:1;min-width:0;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+#wtop .dots{display:inline-flex;gap:3px}
+#wtop .dots i{width:9px;height:9px;border-radius:50%}
+#wtop .cnt{color:var(--muted);font-size:12px;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
 <header id="bar">
 <div class="row">
 <strong class="brand">dbt lineage <span>cross-project</span></strong>
 <span class="seg" role="radiogroup" aria-label="View">
-<label><input type="radio" name="view" value="table" checked><span>Table</span></label>
+<label><input type="radio" name="view" value="lineage" checked><span>Model lineage</span></label>
+<label><input type="radio" name="view" value="table"><span>Table</span></label>
 <label><input type="radio" name="view" value="graph"><span>Graph</span></label>
-<label><input type="radio" name="view" value="lineage"><span>Model lineage</span></label>
 </span>
 <input id="q" type="search" placeholder="Filter by project, dataset, table or model" aria-label="Filter">
 <select id="level" class="off" title="Graph level" aria-label="Graph level"><option value="project" selected>Level: project</option><option value="dataset">Level: dataset (all dependencies)</option></select>
 <span id="lctl" class="off">
-<input id="mq" type="search" list="models" placeholder="Model, unique_id or relation" aria-label="Model">
+<input id="mq" type="search" list="models" placeholder="Search a model, source, unique_id or relation" aria-label="Model">
 <datalist id="models"></datalist>
 <select id="dir" aria-label="Direction"><option value="both">Upstream + downstream</option><option value="up">Upstream</option><option value="down">Downstream</option></select>
 <select id="depth" aria-label="Depth"><option value="">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
@@ -143,6 +159,13 @@ svg.drag{cursor:grabbing}
 <div id="table"></div>
 <svg id="svg" class="off"><g id="vp"></g></svg>
 <div id="hint" class="off" role="status"></div>
+<section id="welcome" class="off" aria-label="Start">
+<h1>Explore a lineage</h1>
+<p id="wsum"></p>
+<div id="wsearch"></div>
+<h2 id="wtoph">Read by the most projects</h2>
+<ul id="wtop"></ul>
+</section>
 <div id="zoom" class="off"><button type="button" data-z="out" title="Zoom out">&minus;</button><button type="button" data-z="in" title="Zoom in">+</button><button type="button" data-z="fit" title="Show everything">Fit</button></div>
 </main>
 <script type="application/json" id="data">__DATA__</script>
@@ -158,7 +181,7 @@ const focusEl = document.getElementById("focus"), statsEl = document.getElementB
 const hintEl = document.getElementById("hint"), zoomEl = document.getElementById("zoom");
 const byName = (a, b) => D.nodes[a].n.localeCompare(D.nodes[b].n);
 const view = {x: 0, y: 0, k: 1};
-let mode = "table", focusKey = null, sortCol = 0, sortDir = 1, moved = false;
+let mode = "lineage", focusKey = null, sortCol = 0, sortDir = 1, moved = false;
 const open = new Set();
 
 function esc(s) {
@@ -538,7 +561,7 @@ function lineageWalk(start, adj, limit) {
   return dist;
 }
 // projects of the sources merged into `i`, shown as bands; hidden projects left out
-const readers = i => [...new Set(members[i].slice(1).map(m => N[m].p))].filter(p => !hidden.has(p)).sort();
+const mergedReaders = i => [...new Set(members[i].slice(1).map(m => N[m].p))].filter(p => !hidden.has(p)).sort();
 // frontier node: left half of the outline in the producer color, right half split between the reading projects
 // box outline with left corner radius `rl` and right corner radius `rr` (rr = H / 2: round end, like a source)
 const boxPath = (W, H, rl, rr) => `M${rl},0 H${W - rr} A${rr},${rr} 0 0 1 ${W},${rr} V${H - rr} A${rr},${rr} 0 0 1 ${W - rr},${H} H${rl} A${rl},${rl} 0 0 1 0,${H - rl} V${rl} A${rl},${rl} 0 0 1 ${rl},0 Z`;
@@ -558,9 +581,9 @@ function frontier(g, n, bands, rx) {
 function renderLineage() {
   vp.textContent = "";
   mqEl.value = lin === null ? mqEl.value : nodeLabel(lin);
-  hint(lin === null ? "Search a model, seed, snapshot or source to display its lineage." : "");
+  hint("");
   if (lin === null) {
-    statsEl.textContent = "No model selected";
+    statsEl.textContent = "";
     lineageProjects = new Set();
     return;
   }
@@ -571,7 +594,7 @@ function renderLineage() {
   const column = new Map();
   for (const [i, k] of upD) column.set(i, -k);
   for (const [i, k] of downD) if (!column.has(i) || k <= -column.get(i)) column.set(i, k);
-  const shown = i => !hidden.has(N[i].p) || readers(i).length > 0;
+  const shown = i => !hidden.has(N[i].p) || mergedReaders(i).length > 0;
   for (const i of [...column.keys()]) if (i !== focus && !shown(i)) column.delete(i);
   const cols = new Map();
   for (const [i, l] of column) (cols.get(l) || cols.set(l, []).get(l)).push(i);
@@ -580,7 +603,7 @@ function renderLineage() {
     cols.get(l).sort((a, b) => N[a].p.localeCompare(N[b].p) || N[a].n.localeCompare(N[b].n) || N[a].id.localeCompare(N[b].id))
       .forEach((i, r) => pos.set(i, [(l - lv[0]) * COLW, r * LROW]));
   }
-  lineageProjects = new Set([...pos.keys()].flatMap(i => [N[i].p, ...readers(i)]));
+  lineageProjects = new Set([...pos.keys()].flatMap(i => [N[i].p, ...mergedReaders(i)]));
   const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map(), drawn = new Set();
   let links = 0, merged = 0;
   for (const e of E) {
@@ -597,7 +620,7 @@ function renderLineage() {
     links++;
   }
   for (const [i, [x, y]] of pos) {
-    const n = N[i], bands = readers(i), sources = members[i].slice(1);
+    const n = N[i], bands = mergedReaders(i), sources = members[i].slice(1);
     if (sources.length) merged++;
     const g = el("g", {class: "lnode" + (i === focus ? " focus" : "") + (n.x ? " ext" : "") + (bands.length ? " duo" : ""), transform: `translate(${x},${y})`}, ng);
     // the shape tells the type (the fill is the project): source = pill, seed = square corners, model and snapshot = rounded
@@ -642,6 +665,30 @@ function openLineage(i) {
   lin = i; mode = "lineage"; show();
 }
 
+// ---- start screen (Model lineage with no model selected) ----
+const welcomeEl = document.getElementById("welcome"), wsearchEl = document.getElementById("wsearch"), lctlEl = document.getElementById("lctl");
+const row2El = document.querySelector("#bar .row+.row"), elegendEl = document.getElementById("elegend");
+const nodeCount = t => N.filter(n => n.t === t).length, fmt = x => x.toLocaleString("en");
+document.getElementById("wsum").textContent = `${projects.length} projects · ${fmt(nodeCount("model"))} models · ${fmt(nodeCount("source"))} sources`;
+// projects reading a table through a confirmed match (same rule as most_read in domain/lineage_view.py)
+const confirmedReaders = i => [...new Set(down[i].map(ei => E[ei]).filter(e => e[2] === "match" && e[4] !== "pending").map(e => N[e[1]].p))].sort();
+const wtopEl = document.getElementById("wtop");
+wtopEl.innerHTML = D.top.map(i => {
+  const n = N[i], rs = confirmedReaders(i);
+  return `<li><button type="button" data-i="${i}" title="Open the lineage of ${esc(n.n)}">${chip(n.p)}<span class="nm">${esc(n.n)}</span><span class="rel">${esc(n.r || "")}</span>`
+    + `<span class="dots">${rs.slice(0, MAXREADERS).map(p => `<i style="background:${color(p)}" title="${esc(p)}"></i>`).join("")}</span><span class="cnt">${rs.length} project${rs.length > 1 ? "s" : ""}</span></button></li>`;
+}).join("");
+document.getElementById("wtoph").classList.toggle("off", !D.top.length);
+wtopEl.addEventListener("click", e => { const b = e.target.closest("button[data-i]"); if (b) openLineage(+b.dataset.i); });
+// one search box: in the middle of the start screen, in the toolbar once a lineage is shown
+function placeSearch(home) {
+  const target = home ? wsearchEl : lctlEl;
+  if (mqEl.parentNode === target) return;
+  const focused = document.activeElement === mqEl;
+  if (home) target.appendChild(mqEl); else target.prepend(mqEl);
+  if (focused) mqEl.focus({preventScroll: true});
+}
+
 // ---- state ----
 function show() {
   const isTable = mode === "table", isLin = mode === "lineage", isGraph = mode === "graph";
@@ -649,12 +696,18 @@ function show() {
   levelEl.value = level;
   levelEl.classList.toggle("off", !isGraph);
   consDepthEl.classList.toggle("off", isLin || isGraph && level === "dataset");
+  const home = isLin && lin === null;
   tableEl.classList.toggle("off", !isTable);
-  svg.classList.toggle("off", isTable);
-  zoomEl.classList.toggle("off", isTable || isLin && lin === null);
+  welcomeEl.classList.toggle("off", !home);
+  row2El.classList.toggle("off", home);
+  svg.classList.toggle("off", isTable || home);
+  dirEl.classList.toggle("off", home);
+  depthEl.classList.toggle("off", home);
+  placeSearch(home);
+  zoomEl.classList.toggle("off", isTable || home);
   qEl.classList.toggle("off", isLin);
-  document.getElementById("lctl").classList.toggle("off", !isLin);
-  document.getElementById("elegend").classList.toggle("off", !isLin);
+  lctlEl.classList.toggle("off", !isLin);
+  elegendEl.classList.toggle("off", !isLin || home);
   if (isTable) renderTable(); else if (isLin) renderLineage(); else renderGraph();
   renderLegend();
   focusEl.classList.toggle("off", isLin || focusKey === null);
@@ -682,6 +735,7 @@ levelEl.addEventListener("change", () => {
 });
 // open on a pick from the suggestion list only: while typing, a prefix can be the exact name of another node
 mqEl.addEventListener("input", e => {
+  if (!mqEl.value && lin !== null) { lin = null; show(); return; }
   if (e.inputType && e.inputType !== "insertReplacementText") return;
   const r = resolveNode(mqEl.value);
   if (r && r.i !== undefined && r.i !== lin) openLineage(r.i);
@@ -702,9 +756,8 @@ if (["2", "3", "4", "5", "all"].includes(params.get("cdepth"))) {
   consDepthEl.value = params.get("cdepth") === "all" ? "" : params.get("cdepth");
   applyConsumerDepth();
 }
-if (wantedView === "graph") mode = "graph";
-if (wantedView === "lineage") {
-  mode = "lineage";
+if (["table", "graph"].includes(wantedView)) mode = wantedView;
+if (mode === "lineage") {
   const i = N.findIndex(n => n.id === wanted);
   if (i >= 0) lin = i;
   if (["up", "down"].includes(params.get("dir"))) dirEl.value = params.get("dir");
@@ -712,6 +765,7 @@ if (wantedView === "lineage") {
 } else if (wanted && (G.some(g => rowMatches(g, wanted)) || datasetLinks().some(o => linkHasFocus(o, wanted)))) focusKey = wanted;
 if (["project", "dataset"].includes(params.get("level"))) level = params.get("level");
 show();
+if (mode === "lineage" && lin === null) mqEl.focus({preventScroll: true});
 </script></body></html>
 """
 
@@ -722,6 +776,7 @@ def render_view(graph: LineageGraph) -> str:
     document = {
         "format_version": FORMAT_VERSION,
         "colors": {project.value: color for project, color in lineage.colors.items()},
+        "top": [index[node_id] for node_id in lineage.most_read],
         "nodes": [
             {
                 "id": str(view_node.id),

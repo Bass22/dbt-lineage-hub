@@ -11,6 +11,7 @@ from dbt_lineage_hub.domain.lineage_view import (
     _oklab,
     build_lineage_view,
     merge_map,
+    most_read,
     project_colors,
     project_links,
     traverse,
@@ -186,3 +187,39 @@ def test_traverse_with_merge_map_counts_merged_matches_as_no_level() -> None:
     assert traverse(edges, c, Direction.UPSTREAM, None, merged) == {c, b, a}
     # a merged source stands for its producer's box
     assert traverse(edges, s_b, Direction.UPSTREAM, None, merged) == {a}
+
+
+def test_most_read_ranks_tables_by_reading_projects() -> None:
+    wide, narrow, tie = model("p", "wide"), model("p", "narrow"), model("p", "tie")
+    pending = Edge(
+        tie.id,
+        source("c", "tie").id,
+        EdgeKind.MATCH,
+        MatchMethod.CANDIDATE,
+        MatchStatus.PENDING,
+        "?",
+    )
+    edges = [
+        *(match(wide, source(project, "wide")) for project in ("a", "b", "c")),
+        *(match(narrow, s) for s in (source("a", "narrow"), source("b", "n1"), source("b", "n2"))),
+        *(match(tie, source(project, "tie")) for project in ("a", "b")),
+        pending,
+    ]
+
+    # 3 reading projects first; then 2, more sources first (narrow: 3, tie: 2);
+    # a pending candidate is not a read
+    assert most_read(edges) == (wide.id, narrow.id, tie.id)
+    assert most_read(edges, limit=1) == (wide.id,)
+    assert most_read([declared(wide, narrow)]) == ()
+
+
+def test_most_read_shows_one_table_per_producer_project_first() -> None:
+    p1, p2, p3, q1 = model("p", "t1"), model("p", "t2"), model("p", "t3"), model("q", "t1")
+    edges = [
+        *(match(table, source(project, table.name)) for table in (p1, p2, p3) for project in "abc"),
+        *(match(q1, source(project, "q1")) for project in "ab"),
+    ]
+
+    # q's best table comes before p's other tables, even though they are read by more projects
+    assert most_read(edges) == (p1.id, q1.id, p2.id, p3.id)
+    assert most_read(edges, limit=2) == (p1.id, q1.id)

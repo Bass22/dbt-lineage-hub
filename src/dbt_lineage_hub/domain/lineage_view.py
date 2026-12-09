@@ -51,6 +51,8 @@ class LineageView:
     nodes: tuple[ViewNode, ...]
     edges: tuple[Edge, ...]
     colors: Mapping[ProjectId, str]
+    # entry points of the start screen: the tables read by the most projects
+    most_read: tuple[NodeId, ...] = ()
 
 
 def _oklab(hex_color: str) -> tuple[float, float, float]:
@@ -165,7 +167,7 @@ def build_lineage_view(graph: LineageGraph) -> LineageView:
             )
         )
     colors = project_colors((node.id.project for node in nodes), project_links(graph))
-    return LineageView(tuple(nodes), graph.edges, colors)
+    return LineageView(tuple(nodes), graph.edges, colors, most_read(graph.edges))
 
 
 def _own_producer(source: Node, index: ProducerIndex) -> NodeId | None:
@@ -188,6 +190,32 @@ def merge_map(edges: Iterable[Edge]) -> dict[NodeId, NodeId]:
         for edge in edges
         if edge.is_match and edge.method is MatchMethod.EXACT
     }
+
+
+def most_read(edges: Iterable[Edge], limit: int = 8) -> tuple[NodeId, ...]:
+    """Producers read by the most other projects (confirmed matches): the start screen entry points.
+
+    Ranked by reading projects, then reading sources, then id; the best table of each producer
+    project comes first, so that the entry points cover several projects.
+    """
+    readers: dict[NodeId, set[ProjectId]] = {}
+    sources: dict[NodeId, int] = {}
+    for edge in edges:
+        if (
+            edge.is_match
+            and not edge.is_pending
+            and edge.upstream.project != edge.downstream.project
+        ):
+            readers.setdefault(edge.upstream, set()).add(edge.downstream.project)
+            sources[edge.upstream] = sources.get(edge.upstream, 0) + 1
+    ranked = sorted(
+        readers, key=lambda producer: (-len(readers[producer]), -sources[producer], producer)
+    )
+    best: dict[ProjectId, NodeId] = {}
+    for producer in ranked:
+        best.setdefault(producer.project, producer)
+    first = set(best.values())
+    return tuple([*best.values(), *(p for p in ranked if p not in first)][:limit])
 
 
 def traverse(
