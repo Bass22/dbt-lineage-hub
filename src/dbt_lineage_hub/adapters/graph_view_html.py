@@ -262,18 +262,17 @@ function renderLegend() {
     if (first >= 0) chips.slice(first).forEach(b => b.classList.add("cut"));
     return chips.filter(b => b.classList.contains("cut")).length;
   };
-  const inView = b => b.classList.contains("cut") && !hidden.has(b.dataset.p);
+  // a project of the view behind "+N" (the hidden ones are listed to be shown again, not counted)
+  const behindMore = b => b.classList.contains("cut") && !hidden.has(b.dataset.p);
   if (legendEl.scrollWidth > legendEl.clientWidth + 1) {
     const order = byWeight(present);
     legendEl.replaceChildren(...listed.sort((a, b) => hidden.has(a) - hidden.has(b) || order(a, b)).map(p => legendBtn.get(p)));
     // measured with the widest label the button takes: "+N", or "All (N)" when only hidden projects go behind
     moreEl.textContent = "+999"; moreEl.classList.remove("off");
     cut = cutOverflow();
-    if (![...legendEl.children].some(inView)) { moreEl.textContent = `All (${projects.length})`; cut = cutOverflow(); }
+    if (![...legendEl.children].some(behindMore)) { moreEl.textContent = `All (${projects.length})`; cut = cutOverflow(); }
   }
-  // N counts the projects of the view behind "+N", not the hidden ones listed to be shown again
-  const chips = [...legendEl.children];
-  const behind = chips.filter(b => b.classList.contains("cut") && !hidden.has(b.dataset.p)).length;
+  const behind = [...legendEl.children].filter(behindMore).length;
   if (behind > 0) moreEl.textContent = `+${behind}`;
   moreEl.title = behind > 0 ? `${behind} more projects in this view, and every other project` : "Every project, not only those of this view";
   moreEl.classList.toggle("off", cut === 0 && !others);
@@ -813,6 +812,8 @@ function renderLineage() {
 }
 // the focus left at each level when zooming out, to come back to it when zooming in again
 let trail = {};
+// projects reading a table through a confirmed match (same rule as most_read in domain/lineage_view.py)
+const confirmedReaders = i => [...new Set(down[i].map(ei => E[ei]).filter(e => e[2] === "match" && e[4] !== "pending").map(e => N[e[1]].p))].sort();
 // a project's entry point at the model level: its table read by the most projects, else its most used model
 function bestModel(p) {
   let best = null, score = -1;
@@ -823,21 +824,24 @@ function bestModel(p) {
   }
   return best;
 }
-function focusOn(level, keys, within, keepTrail) {
+// a box whose content is the focus, and the focus at `level`: its keys, that box if any, and its label
+const holderOf = (level, key) => ({key, level, label: LEVELS[level].label(key)});
+const focusOf = (level, keys, holder) => ({keys, in: holder && holder.key, inLevel: holder && holder.level,
+  label: holder ? `${holder.label} · ${plural(keys.length, LEVELS[level].unit)}` : LEVELS[level].label(keys[0])});
+function focusOn(level, keys, holder, keepTrail) {
   if (!keepTrail) trail = {};
   lvl = level; opened = new Set(); pushNext = true;
-  foc = {keys, in: within && within.key, inLevel: within && within.level,
-    label: within ? `${within.label} · ${plural(keys.length, LEVELS[level].unit)}` : LEVELS[level].label(keys[0])};
+  foc = focusOf(level, keys, holder);
   show();
 }
 function openLineage(i) { focusOn("model", [R(i)]); }
 // the content of a box, one level down
 function drill(k) {
-  const L = LEVELS[lvl], next = LEVEL_ORDER[LEVEL_ORDER.indexOf(lvl) + 1];
-  if (next) focusOn(next, L.children(k), {key: k, level: lvl, label: L.label(k)});
+  const next = LEVEL_ORDER[LEVEL_ORDER.indexOf(lvl) + 1];
+  if (next) focusOn(next, LEVELS[lvl].children(k), holderOf(lvl, k));
 }
-const within = () => foc.keys.length === 1 ? {key: foc.keys[0], level: lvl, label: LEVELS[lvl].label(foc.keys[0])}
-  : foc.in !== undefined ? {key: foc.in, level: foc.inLevel, label: LEVELS[foc.inLevel].label(foc.in)} : undefined;
+// the box holding the current focus: the focused box itself, or the box the focus is the content of
+const currentHolder = () => foc.keys.length === 1 ? holderOf(lvl, foc.keys[0]) : foc.in !== undefined ? holderOf(foc.inLevel, foc.in) : undefined;
 // zoom to a level, keeping the place: out to the boxes holding the focus, in to where we came from
 function zoomTo(target) {
   if (foc === null) return;
@@ -849,9 +853,9 @@ function zoomTo(target) {
       kept[level] = left;
       keys = [...new Set(keys.map(k => parentOf(level, k)))];
       level = LEVEL_ORDER[LEVEL_ORDER.indexOf(level) - 1];
-      left = {keys, label: LEVELS[level].label(keys[0])};
+      left = focusOf(level, keys);
     }
-    const holder = keys.length > 1 && foc.in !== undefined && LEVEL_ORDER.indexOf(foc.inLevel) < to ? {key: foc.in, level: foc.inLevel, label: LEVELS[foc.inLevel].label(foc.in)} : undefined;
+    const holder = keys.length > 1 && foc.in !== undefined && LEVEL_ORDER.indexOf(foc.inLevel) < to ? holderOf(foc.inLevel, foc.in) : undefined;
     focusOn(target, keys, holder, true);
     trail = kept;
   } else if (to > from) {
@@ -870,7 +874,7 @@ function zoomTo(target) {
       if (i !== null) { focusOn("model", [R(i)]); return; }
     }
     const keys = descend(lvl, foc.keys, target);
-    if (keys.length) focusOn(target, keys, within()); else renderLineage();
+    if (keys.length) focusOn(target, keys, currentHolder()); else renderLineage();
   }
 }
 lvlswEl.addEventListener("change", e => zoomTo(e.target.value));
@@ -1040,8 +1044,6 @@ dispswEl.addEventListener("change", e => { disp = e.target.value; pushNext = tru
 
 // ---- toolbar ----
 const row2El = document.querySelector("#bar .row+.row"), elegendEl = document.getElementById("elegend");
-// projects reading a table through a confirmed match (same rule as most_read in domain/lineage_view.py)
-const confirmedReaders = i => [...new Set(down[i].map(ei => E[ei]).filter(e => e[2] === "match" && e[4] !== "pending").map(e => N[e[1]].p))].sort();
 
 // ---- state ----
 function show() {
@@ -1140,12 +1142,12 @@ function applyHash() {
   const wl = inside.slice(0, sep), wk = inside.slice(sep + 1);
   if (sep > 0 && LEVEL_ORDER.indexOf(wl) >= 0 && LEVEL_ORDER.indexOf(wl) < LEVEL_ORDER.indexOf(lvl)) {
     const key = wl === "model" ? +wk : wk, keys = descend(wl, [key], lvl);
-    if (keys.length) foc = {keys, in: key, inLevel: wl, label: `${LEVELS[wl].label(key)} · ${plural(keys.length, LEVELS[lvl].unit)}`};
+    if (keys.length) foc = focusOf(lvl, keys, holderOf(wl, key));
   } else if (wanted !== null && lvl === "model") {
     const i = N.findIndex(n => n.id === wanted);
-    if (i >= 0) foc = {keys: [R(i)], label: nodeLabel(R(i))};
+    if (i >= 0) foc = focusOf("model", [R(i)]);
   } else if (wanted !== null && (lvl === "project" ? projects.includes(wanted) : dsMembers.has(wanted))) {
-    foc = {keys: [wanted], label: LEVELS[lvl].label(wanted)};
+    foc = focusOf(lvl, [wanted]);
   }
   if (foc === null) mqEl.value = "";
   dirEl.value = ["up", "down"].includes(params.get("dir")) ? params.get("dir") : "both";

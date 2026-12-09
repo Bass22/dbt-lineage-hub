@@ -284,8 +284,9 @@ def test_graph_view_legend_list_stays_open_while_toggling(tmp_path: Path) -> Non
     # the line keeps a prefix: from the first project that does not fit, every one goes behind "+N";
     # N counts the projects of the view, not the hidden ones listed to be shown again
     assert 'chips.slice(first).forEach(b => b.classList.add("cut"));' in html
-    behind = 'chips.filter(b => b.classList.contains("cut") && !hidden.has(b.dataset.p)).length;'
-    assert f"const behind = {behind}" in html
+    behind_more = 'b => b.classList.contains("cut") && !hidden.has(b.dataset.p);'
+    assert f"const behindMore = {behind_more}" in html
+    assert "const behind = [...legendEl.children].filter(behindMore).length;" in html
 
 
 def test_graph_view_lineage_has_three_levels(tmp_path: Path) -> None:
