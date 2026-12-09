@@ -216,6 +216,10 @@ Scope: behavior-preserving cleanup found by a code review at commit `551a678`. N
 - [x] **T84 — Shared test builders.** `nid`, `model`, `source`, `declared` and `match` are redefined in six test modules (`adapters/sample.py`, `test_matching`, `test_lineage_view`, `test_cycles`, `test_model`, `test_use_cases`) with different defaults (`db`/`d`, `sch`/`s`). One `tests/builders.py`. *Tests*: suite green, same number of tests.
 - [x] **T85 — Small domain cleanups.** `apply_override` computes the known projects once per run instead of once per override; the candidate reason (`same database and table, different schema`) is one constant; `_confirmed` in `cycles.py` is renamed (it also keeps declared edges); `build_global_lineage` receives `manifest_errors` instead of `BuildLineage` patching the report with `replace`. *Tests*: existing domain and application tests green.
 
+## M21 — Lineage view: same-table readability
+
+- [x] **T86 — Same-project sources are not external.** A source with no match edge whose relation is produced by exactly one physical producer of its own project (the `same_project` case) is flagged as external in the lineage view (157 sources on the fixtures). The view model carries that producer instead (`ViewNode.own_producer`); `external` is true only when there is none. `graph_view.html` shows a neutral marker (`↺ same project`, no dashed border) and names the producer on hover. No change to `graph.json`, the report or matching. *Tests*: unit test in `test_lineage_view` (same-project source not external, producer carried; ambiguous same-project relation stays external), embedded data in `test_graph_view_html`.
+
 ## V2 — to be scoped later
 
 - [~] **Define the deployment target** — Cloud Run job triggered by Airflow (see M17, M18, `docs/deployment.md`).
@@ -250,3 +254,4 @@ Scope: behavior-preserving cleanup found by a code review at commit `551a678`. N
 6. **Unused config fields**: `environment` and `overrides[].status` are parsed and validated but never used. Use them (e.g. `environment` in the report), or document them as reserved?
 7. **Local write errors**: only `OutputWriteError` gives exit code `3`; `write_text` does not convert `OSError`, so an unwritable local `--out` ends in a traceback (read from the code, not reproduced). Should local failures also exit `3`?
 8. **`MatchReport` name**: it now also carries manifest errors, cycles and the project view. Rename (e.g. `LineageReport`) or keep?
+9. **Same-table nodes in the lineage view**: a cross-project `exact` match shows the producer model and the consumer source as two boxes. Prototype a visual merge (exact matches only, not `configured` or `pending`; depth semantics to define in `traverse` and the JS) and look at it in a browser before amending SPEC §7; fallback: a "same table" connector without merging.

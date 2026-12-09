@@ -521,9 +521,9 @@ function renderLineage() {
     el("rect", {class: "bg", width: LNW, height: LNH, rx: 6}, g);
     el("rect", {class: "box", width: LNW, height: LNH, rx: 6, fill: color(n.p), stroke: color(n.p)}, g);
     const cut = (s, m) => s.length > m ? s.slice(0, m - 1) + "…" : s;
-    el("text", {x: 9, y: 17}, g).textContent = cut(n.n, 34) + (n.x ? "  ⚠ external" : "");
+    el("text", {x: 9, y: 17}, g).textContent = cut(n.n, 34) + (n.x ? "  ⚠ external" : n.o !== null ? "  ↺ same project" : "");
     el("text", {x: 9, y: 33, class: "sub"}, g).textContent = cut(`${n.t} · ${n.p} · ${n.r || "no relation"}`, 46);
-    el("title", {}, g).textContent = `${n.n}\\ntype: ${n.t}\\nproject: ${n.p}\\nrelation: ${n.r || "-"}\\nid: ${n.id}${n.x ? "\\nexternal source: no producer found" : ""}`;
+    el("title", {}, g).textContent = `${n.n}\\ntype: ${n.t}\\nproject: ${n.p}\\nrelation: ${n.r || "-"}\\nid: ${n.id}${n.x ? "\\nexternal source: no producer found" : ""}${n.o !== null ? `\\nproduced in this project by ${N[n.o].n} (${N[n.o].id}), not linked: see same_project in the report` : ""}`;
     g.addEventListener("mouseenter", () => {
       // keep the hovered node, its direct links and the nodes at their other end
       const near = new Set([i]);
@@ -627,6 +627,7 @@ def render_view(graph: LineageGraph) -> str:
                 "r": view_node.relation,
                 "d": view_node.dataset,
                 "x": view_node.external,
+                "o": None if view_node.own_producer is None else index[view_node.own_producer],
             }
             for view_node in lineage.nodes
         ],

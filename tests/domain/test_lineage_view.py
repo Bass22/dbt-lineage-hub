@@ -10,6 +10,7 @@ from dbt_lineage_hub.domain.lineage_view import (
     project_colors,
     traverse,
 )
+from dbt_lineage_hub.domain.node import Node
 from tests.builders import declared, match, model, source
 
 
@@ -35,6 +36,41 @@ def test_view_flags_external_sources_only() -> None:
     orders = next(n for n in view.nodes if n.id == linked.id)
     assert orders.relation == "db.sch.orders"
     assert set(view.colors) == {ProjectId("cons"), ProjectId("prod")}
+
+
+def test_same_project_source_is_not_external_and_names_its_producer() -> None:
+    producer, reader = model("p", "orders"), source("p", "orders")
+    graph = LineageGraph([producer, reader], [])
+
+    view = build_lineage_view(graph)
+
+    shown = next(n for n in view.nodes if n.id == reader.id)
+    assert not shown.external
+    assert shown.own_producer == producer.id
+    assert next(n for n in view.nodes if n.id == producer.id).own_producer is None
+
+
+def test_ambiguous_same_project_relation_stays_external() -> None:
+    first, second = model("p", "orders"), model("p", "orders_copy")
+    twin = Node(second.id, second.resource_type, second.name, first.relation, "table")
+    reader = source("p", "orders")
+    graph = LineageGraph([first, twin, reader], [])
+
+    shown = next(n for n in build_lineage_view(graph).nodes if n.id == reader.id)
+
+    assert shown.external
+    assert shown.own_producer is None
+
+
+def test_matched_source_has_no_own_producer() -> None:
+    prod, local = model("prod", "orders"), model("cons", "orders")
+    linked = source("cons", "orders")
+    graph = LineageGraph([prod, local, linked], [match(prod, linked)])
+
+    shown = next(n for n in build_lineage_view(graph).nodes if n.id == linked.id)
+
+    assert not shown.external
+    assert shown.own_producer is None
 
 
 def _chain() -> tuple[list[NodeId], list[Edge]]:

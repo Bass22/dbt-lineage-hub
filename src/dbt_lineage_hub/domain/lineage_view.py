@@ -6,7 +6,8 @@ from enum import StrEnum
 from .edge import Edge
 from .graph import LineageGraph
 from .ids import NodeId, ProjectId
-from .node import ResourceType
+from .node import Node, ResourceType
+from .producer_index import ProducerIndex
 
 PALETTE = (
     "#4e79a7",
@@ -35,6 +36,8 @@ class ViewNode:
     project: ProjectId
     relation: str | None
     external: bool
+    # unmatched source whose relation is produced by its own project (never linked, no cycles)
+    own_producer: NodeId | None = None
 
     @property
     def dataset(self) -> str | None:
@@ -63,18 +66,33 @@ def project_colors(projects: Iterable[ProjectId]) -> dict[ProjectId, str]:
 def build_lineage_view(graph: LineageGraph) -> LineageView:
     """Nodes with their display data, and the edges the model lineage view walks."""
     matched = {edge.downstream for edge in graph.edges if edge.is_match}
-    nodes = tuple(
-        ViewNode(
-            node.id,
-            node.name,
-            node.resource_type.value,
-            node.id.project,
-            None if node.relation is None else str(node.relation),
-            node.resource_type is ResourceType.SOURCE and node.id not in matched,
+    index = ProducerIndex(graph.nodes)
+    nodes = []
+    for node in graph.nodes:
+        is_source = node.resource_type is ResourceType.SOURCE
+        own = _own_producer(node, index) if is_source and node.id not in matched else None
+        nodes.append(
+            ViewNode(
+                node.id,
+                node.name,
+                node.resource_type.value,
+                node.id.project,
+                None if node.relation is None else str(node.relation),
+                is_source and node.id not in matched and own is None,
+                own,
+            )
         )
-        for node in graph.nodes
-    )
-    return LineageView(nodes, graph.edges, project_colors(node.id.project for node in nodes))
+    return LineageView(tuple(nodes), graph.edges, project_colors(node.id.project for node in nodes))
+
+
+def _own_producer(source: Node, index: ProducerIndex) -> NodeId | None:
+    """The single producer of the source's relation, when it belongs to the same project."""
+    if source.relation is None:
+        return None
+    producers = index.by_relation(source.relation)
+    if len(producers) == 1 and producers[0].id.project == source.id.project:
+        return producers[0].id
+    return None
 
 
 def traverse(
