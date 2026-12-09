@@ -238,3 +238,18 @@ def test_graph_view_search_lists_one_suggestion_per_box_and_keeps_history(tmp_pa
     assert "history.pushState" in html
     popstate = 'window.addEventListener("popstate", () => { closeSugg(); applyHash(); show(); });'
     assert popstate in html
+
+
+def test_graph_view_boxes_show_the_project_rather_than_the_database(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # T95: lineage boxes show the project and schema; the relation, with the database, is on hover
+    assert 'el("tspan", {class: "pj", style: `fill:${darker(n.p)}`}, sub)' in html
+    assert 'cut(n.r || "no relation", 44)' not in html
+    # start screen entries and Graph project boxes: the project, not the database
+    assert '<b style="color:${darker(n.p)}">${esc(n.p)}</b>' in html
+    assert 'if (kind === "C" || kind === "PP") return a;' in html
