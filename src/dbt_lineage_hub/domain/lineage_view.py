@@ -1,5 +1,5 @@
 from collections import deque
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from functools import partial
@@ -273,13 +273,15 @@ def traverse(
     direction: Direction = Direction.BOTH,
     depth: int | None = None,
     merged: Mapping[NodeId, NodeId] | None = None,
+    opened: Collection[NodeId] = (),
 ) -> frozenset[NodeId]:
     """Nodes reachable from `start` (included), following edges across projects.
 
     `BOTH` walks upstream and downstream separately: siblings are not returned.
     With `merged` (`LineageView.merged`: exact matches and external tables), a merged source is
     the node of its box, so a merged match is not a depth level; the template walk of
-    graph_view.html does the same.
+    graph_view.html does the same. The nodes in `opened` show their next level even past `depth`
+    (a branch opened in the view).
     """
     merged = merged or {}
     forward: dict[NodeId, list[NodeId]] = {}
@@ -294,21 +296,27 @@ def traverse(
         forward.setdefault(up, []).append(down)
         backward.setdefault(down, []).append(up)
     start = merged.get(start, start)
+    open_nodes = {merged.get(node, node) for node in opened}
 
     reached = {start}
     if direction in (Direction.UPSTREAM, Direction.BOTH):
-        reached |= _walk(backward, start, depth)
+        reached |= _walk(backward, start, depth, open_nodes)
     if direction in (Direction.DOWNSTREAM, Direction.BOTH):
-        reached |= _walk(forward, start, depth)
+        reached |= _walk(forward, start, depth, open_nodes)
     return frozenset(reached)
 
 
-def _walk(adjacency: dict[NodeId, list[NodeId]], start: NodeId, depth: int | None) -> set[NodeId]:
+def _walk(
+    adjacency: dict[NodeId, list[NodeId]],
+    start: NodeId,
+    depth: int | None,
+    opened: Collection[NodeId] = frozenset(),
+) -> set[NodeId]:
     seen = {start}
     queue = deque([(start, 0)])
     while queue:
         current, level = queue.popleft()
-        if depth is not None and level >= depth:
+        if depth is not None and level >= depth and current not in opened:
             continue
         for neighbour in adjacency.get(current, ()):
             if neighbour not in seen:

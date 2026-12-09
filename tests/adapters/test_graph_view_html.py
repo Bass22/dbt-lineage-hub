@@ -282,3 +282,19 @@ def test_graph_view_embeds_one_box_per_external_table(tmp_path: Path) -> None:
     # T98: the external sources of one table share a box; read by several projects, it is neutral
     assert nodes[ids.index(str(b.id))]["m"] == ids.index(str(a.id))
     assert "const sharedExt = i =>" in html
+
+
+def test_graph_view_lineage_depth_is_automatic_with_branches_on_demand(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # T99: automatic depth by default (whole lineage up to 60 boxes); unlimited, 1-5 on demand
+    options = '<option value="">Depth: auto</option><option value="all">Depth: unlimited</option>'
+    assert options in html
+    assert "const AUTO_MAX = 60;" in html and "function autoDepth(" in html
+    # a box with hidden neighbours shows "+k"; a click opens the next level of that branch only
+    assert 'class: "expand"' in html and "opened.add(i);" in html
+    assert "if (limit !== null && d >= limit && !open.has(c)) continue;" in html
