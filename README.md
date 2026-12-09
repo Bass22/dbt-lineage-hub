@@ -72,7 +72,7 @@ The tool keeps only lineage fields and replaces projects, databases, schemas, so
 
 `report.json` (and its readable twin `report.html`) is the quality report of a build. It never changes the lineage on its own: it tells you what was linked, what was not, and why. Output is deterministic, so two reports can be diffed.
 
-`report.html` opens on the counters: issues to fix (manifest errors, invalid overrides) are red, issues to review (cycles, collisions, candidates) are amber. A navigation lists every section with its number of entries, and the glossary of the link vocabulary closes the page. It is a static page: no script, no network access, printable.
+`report.html` opens on the counters: issues to fix (manifest errors, invalid overrides) are red, issues to review (cycles, collisions, candidates) are amber. A navigation lists every section with its number of entries, and the glossary of the link vocabulary closes the page. A section with more than 20 entries is folded: click its title to open it (open the ones you need before printing). It is a static page: no script, no network access, printable.
 
 | Section | Meaning | What to do |
 |---|---|---|

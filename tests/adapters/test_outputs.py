@@ -14,7 +14,10 @@ from dbt_lineage_hub.adapters.report_html import render_html
 from dbt_lineage_hub.adapters.report_json import render_report_json
 from dbt_lineage_hub.adapters.serialization import write_text
 from dbt_lineage_hub.application.ports import ManifestReadError
+from dbt_lineage_hub.domain.global_lineage import build_global_lineage
 from dbt_lineage_hub.domain.ids import ProjectId
+from dbt_lineage_hub.domain.lineage import ProjectLineage
+from tests.builders import source
 
 from .sample import sample
 
@@ -172,9 +175,9 @@ def test_report_html_explains_terms(tmp_path: Path) -> None:
     path = tmp_path / "report.html"
     write_text(path, render_html(graph, report))
     html = path.read_text()
-    assert html.count('<p class="help">') >= 11
+    assert html.count('class="help">') >= 11
     for section in ("Collisions", "Candidates", "Unresolved sources", "Project cycles"):
-        assert f'<h2>{section}</h2><p class="help">' in html
+        assert f'<h2>{section}</h2><span class="help">' in html
     for term in ("exact", "configured", "candidate", "confirmed", "pending"):
         assert f"<dt>{term}</dt>" in html
     second = tmp_path / "second.html"
@@ -223,3 +226,18 @@ def test_report_html_badges_and_empty_columns(tmp_path: Path) -> None:
     assert collisions
     producers = re.findall(r"<code>(.*?)</code>", collisions.group(0).replace("<wbr>", ""))
     assert producers == ["cons:source.cons.raw.dup", "other:model.other.dup", "prod:model.prod.dup"]
+
+
+def test_report_html_folds_long_sections(tmp_path: Path) -> None:
+    sources = [source("cons", f"t{i:02}") for i in range(21)]
+    graph, report = build_global_lineage([ProjectLineage(ProjectId("cons"), sources, [])], [])
+    path = tmp_path / "report.html"
+
+    write_text(path, render_html(graph, report))
+
+    html = path.read_text()
+    # T97: more than 20 entries are folded (native details, no script); short, empty ones are open
+    assert '<section id="unresolved_sources"><details><summary>' in html
+    assert '<section id="collisions"><details open><summary>' in html
+    assert '<h2>Unresolved sources</h2><span class="help">' in html
+    assert "<script" not in html
