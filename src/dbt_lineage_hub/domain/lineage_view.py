@@ -1,6 +1,6 @@
 from collections import deque
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from functools import partial
 
@@ -38,7 +38,8 @@ class ViewNode:
     external: bool
     # unmatched source whose relation is produced by its own project (never linked, no cycles)
     own_producer: NodeId | None = None
-    # source shown in its producer's box: same relation, linked by an exact match
+    # source shown in another box: its producer's (same relation, exact match) or, for an external
+    # table read by several sources, the first of them
     merged_into: NodeId | None = None
 
     @property
@@ -55,6 +56,11 @@ class LineageView:
     most_read: tuple[NodeId, ...] = ()
     # Graph dataset level: a dataset built by a single project is drawn under that project
     dataset_projects: Mapping[str, ProjectId] = field(default_factory=dict)
+
+    @property
+    def merged(self) -> dict[NodeId, NodeId]:
+        """Every merged node and the node of its box (exact matches and external tables)."""
+        return {node.id: node.merged_into for node in self.nodes if node.merged_into is not None}
 
 
 def _oklab(hex_color: str) -> tuple[float, float, float]:
@@ -168,6 +174,11 @@ def build_lineage_view(graph: LineageGraph) -> LineageView:
                 merged.get(node.id),
             )
         )
+    external = external_merge_map(nodes)
+    nodes = [
+        replace(node, merged_into=external[node.id]) if node.id in external else node
+        for node in nodes
+    ]
     colors = project_colors((node.id.project for node in nodes), project_links(graph))
     return LineageView(
         tuple(nodes), graph.edges, colors, most_read(graph.edges), dataset_projects(graph.nodes)
@@ -194,6 +205,23 @@ def merge_map(edges: Iterable[Edge]) -> dict[NodeId, NodeId]:
         for edge in edges
         if edge.is_match and edge.method is MatchMethod.EXACT
     }
+
+
+def external_merge_map(nodes: Iterable[ViewNode]) -> dict[NodeId, NodeId]:
+    """External source -> the first source (by id) reading the same relation: one box per table.
+
+    An external source has no match and no producer in the hub; the sources that read the same
+    relation, in one project or in several, are the same physical table.
+    """
+    readers: dict[str, list[NodeId]] = {}
+    for node in nodes:
+        if node.external and node.relation is not None:
+            readers.setdefault(node.relation, []).append(node.id)
+    merged: dict[NodeId, NodeId] = {}
+    for ids in readers.values():
+        first, *others = sorted(ids)
+        merged.update(dict.fromkeys(others, first))
+    return merged
 
 
 def dataset_projects(nodes: Iterable[Node]) -> dict[str, ProjectId]:
@@ -249,8 +277,9 @@ def traverse(
     """Nodes reachable from `start` (included), following edges across projects.
 
     `BOTH` walks upstream and downstream separately: siblings are not returned.
-    With `merged` (see `merge_map`), a merged source is its producer's node, so a merged
-    match is not a depth level; the template walk of graph_view.html does the same.
+    With `merged` (`LineageView.merged`: exact matches and external tables), a merged source is
+    the node of its box, so a merged match is not a depth level; the template walk of
+    graph_view.html does the same.
     """
     merged = merged or {}
     forward: dict[NodeId, list[NodeId]] = {}
