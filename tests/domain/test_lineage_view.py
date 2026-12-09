@@ -1,12 +1,13 @@
 import re
 
-from dbt_lineage_hub.domain.edge import Edge
+from dbt_lineage_hub.domain.edge import Edge, EdgeKind, MatchMethod, MatchStatus
 from dbt_lineage_hub.domain.graph import LineageGraph
 from dbt_lineage_hub.domain.ids import NodeId, ProjectId
 from dbt_lineage_hub.domain.lineage_view import (
     PALETTE,
     Direction,
     build_lineage_view,
+    merge_map,
     project_colors,
     traverse,
 )
@@ -105,3 +106,39 @@ def test_traverse_is_cycle_safe() -> None:
     edges = [declared(x, y), declared(y, x)]
     assert traverse(edges, x.id) == {x.id, y.id}
     assert traverse(edges, x.id, Direction.UPSTREAM) == {x.id, y.id}
+
+
+def test_view_merges_exact_matches_only() -> None:
+    prod = model("prod", "orders")
+    exact, configured, pending = source("a", "orders"), source("b", "orders"), source("c", "orders")
+    edges = [
+        match(prod, exact),
+        Edge(
+            prod.id,
+            configured.id,
+            EdgeKind.MATCH,
+            MatchMethod.CONFIGURED,
+            MatchStatus.CONFIRMED,
+            "ok",
+        ),
+        Edge(
+            prod.id, pending.id, EdgeKind.MATCH, MatchMethod.CANDIDATE, MatchStatus.PENDING, "maybe"
+        ),
+    ]
+    view = build_lineage_view(LineageGraph([prod, exact, configured, pending], edges))
+
+    merged = {n.id: n.merged_into for n in view.nodes}
+    assert merged == {prod.id: None, exact.id: prod.id, configured.id: None, pending.id: None}
+    assert merge_map(view.edges) == {exact.id: prod.id}
+
+
+def test_traverse_with_merge_map_counts_merged_matches_as_no_level() -> None:
+    (a, s_b, b, s_c, c, sibling), edges = _chain()
+    merged = merge_map(edges)
+    assert merged == {s_b: a, s_c: b}
+
+    assert traverse(edges, a, Direction.DOWNSTREAM, 1) == {a, s_b}
+    assert traverse(edges, a, Direction.DOWNSTREAM, 1, merged) == {a, b, sibling}
+    assert traverse(edges, c, Direction.UPSTREAM, None, merged) == {c, b, a}
+    # a merged source stands for its producer's box
+    assert traverse(edges, s_b, Direction.UPSTREAM, None, merged) == {a}

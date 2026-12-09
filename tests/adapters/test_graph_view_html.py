@@ -144,3 +144,20 @@ def test_graph_view_is_deterministic_and_escapes_script_end(tmp_path: Path) -> N
     html = first.read_text(encoding="utf-8")
     assert html.count("</script>") == 2
     assert _embedded(html)["nodes"][0]["n"] == "</script><b>"
+
+
+def test_graph_view_embeds_same_table_merge(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    data = _embedded(html)
+    exact = {down: up for up, down, kind, method, *_ in data["edges"] if method == "exact"}
+    assert exact
+    assert {i: n["m"] for i, n in enumerate(data["nodes"]) if n["m"] is not None} == exact
+    # node type is shown by shape, with a legend; the prototype switches are gone
+    for label in ("model", "source", "seed", "model read as a source", "snapshot"):
+        assert f"{label}</span>" in html
+    assert "rs=" not in html and "Merge same table" not in html

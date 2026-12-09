@@ -45,6 +45,11 @@ input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-s
 #elegend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 #elegend i{width:22px;border-top:3px solid}
 #elegend i.e-pending{border-top-style:dashed}
+#elegend i.t{width:20px;height:11px;border:1.4px solid var(--muted);border-radius:3px}
+#elegend i.t-source{border-radius:6px}
+#elegend i.t-seed{border-radius:0}
+#elegend i.t-both{border-radius:3px 6px 6px 3px}
+#elegend .tsep{padding-left:14px;border-left:1px solid var(--line)}
 #focus{height:24px;margin-left:auto;padding:0 10px;border:0;border-radius:999px;background:var(--text);color:#fff;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
 #stage{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
 #table{flex:1;min-height:0;overflow:auto}
@@ -85,6 +90,11 @@ svg.drag{cursor:grabbing}
 .focus .box{stroke:var(--text)!important;stroke-width:2.6;fill-opacity:.36}
 .node text,.lnode text{font-size:12px;fill:var(--text);pointer-events:none}
 .lnode .sub{font-size:10px;fill:var(--muted)}
+.half{fill:none;stroke-width:2.6}
+.seg{stroke-linecap:round}
+.duo .box{stroke:none!important}
+.focus .half{stroke-width:3.6}
+.lnode .more{font-size:10px;fill:var(--muted);text-anchor:end}
 .edge{fill:none;stroke:var(--ok);opacity:.7;transition:opacity .15s}
 .edge.pending{stroke:var(--warn);stroke-dasharray:6 4}
 .lbl{font-size:11px;font-weight:600;fill:#14532d;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px;pointer-events:none;transition:opacity .15s}
@@ -123,7 +133,7 @@ svg.drag{cursor:grabbing}
 </div>
 <div class="row">
 <span id="legend"></span>
-<span id="elegend" class="off"><span><i class="e-declared"></i>dbt dependency</span><span><i class="e-exact"></i>match (exact)</span><span><i class="e-configured"></i>match (override)</span><span><i class="e-pending"></i>match (candidate, pending)</span></span>
+<span id="elegend" class="off"><span><i class="e-declared"></i>dbt dependency</span><span><i class="e-exact"></i>match (exact)</span><span><i class="e-configured"></i>match (override)</span><span><i class="e-pending"></i>match (candidate, pending)</span><span class="tsep"><i class="t"></i>model</span><span><i class="t t-source"></i>source</span><span><i class="t t-seed"></i>seed</span><span><i class="t t-both"></i>model read as a source</span><span>◷ snapshot</span></span>
 <button id="focus" class="off" type="button" title="Clear focus"></button>
 </div>
 </header>
@@ -466,22 +476,67 @@ zoomEl.addEventListener("click", e => {
 // ---- model lineage ----
 const nameCount = new Map();
 N.forEach(n => nameCount.set(n.n, (nameCount.get(n.n) || 0) + 1));
-const nodeLabel = i => `${N[i].n} (${N[i].p})`;
+// the project is named only when the same name exists elsewhere
+const nodeLabel = i => nameCount.get(N[i].n) > 1 ? `${N[i].n} (${N[i].p})` : N[i].n;
 const mqEl = document.getElementById("mq"), dirEl = document.getElementById("dir"), depthEl = document.getElementById("depth");
 document.getElementById("models").innerHTML = N.map((n, i) => ({i, l: nodeLabel(i)})).sort((a, b) => a.l.localeCompare(b.l))
   .map(o => `<option value="${esc(o.l)}">${esc(N[o.i].t)} · ${esc(N[o.i].r || N[o.i].id)}</option>`).join("");
 let lin = null;
-const LNW = 230, LNH = 42, COLW = 330, LROW = 58;
+const LNW = 230, LNH = 42, COLW = 330, LROW = 58, MAXREADERS = 5;
 const edgeClass = e => e[2] === "declared" ? "e-declared" : e[4] === "pending" ? "e-pending" : e[3] === "configured" ? "e-configured" : "e-exact";
 
 function resolveNode(text, loose) {
   const t = text.trim().toLowerCase();
   if (!t) return null;
   const exact = N.map((n, i) => i).filter(i => [nodeLabel(i), N[i].id, N[i].r || ""].some(s => s.toLowerCase() === t) || (N[i].n.toLowerCase() === t && nameCount.get(N[i].n) === 1));
-  if (exact.length) return exact.length === 1 ? exact[0] : null;
+  // several matches are fine when they all end in the same (merged) box
+  const one = list => { const boxes = new Set(list.map(R)); return boxes.size === 1 ? {i: list[0]} : {many: boxes.size}; };
+  if (exact.length) return one(exact);
   if (!loose) return null;
   const part = N.map((n, i) => i).filter(i => [nodeLabel(i), N[i].id, N[i].r || ""].some(s => s.toLowerCase().includes(t)));
-  return part.length === 1 ? part[0] : null;
+  return part.length ? one(part) : null;
+}
+// same-table merge (merge_map in domain/lineage_view.py): a source linked by an exact match is shown in its producer's box
+const rep = N.map((n, i) => n.m === null ? i : n.m), members = N.map((n, i) => [i]);
+N.forEach((n, i) => { if (n.m !== null) members[n.m].push(i); });
+const R = i => rep[i];
+let adjacency = null;
+function lineageAdjacency() {
+  if (adjacency) return adjacency;
+  const lup = N.map(() => new Set()), ldown = N.map(() => new Set());
+  for (const e of E) {
+    const u = R(e[0]), d = R(e[1]);
+    if (u !== d) { ldown[u].add(d); lup[d].add(u); }
+  }
+  return adjacency = {up: lup, down: ldown};
+}
+// mirrors traverse(..., merged=merge_map(edges)) in domain/lineage_view.py: keep both in sync
+function lineageWalk(start, adj, limit) {
+  const dist = new Map([[start, 0]]), q = [start];
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h], d = dist.get(c);
+    if (limit !== null && d >= limit) continue;
+    for (const n of adj[c]) if (!dist.has(n)) { dist.set(n, d + 1); q.push(n); }
+  }
+  return dist;
+}
+// projects of the sources merged into `i`, shown as bands; hidden projects left out
+const readers = i => [...new Set(members[i].slice(1).map(m => N[m].p))].filter(p => !hidden.has(p)).sort();
+// frontier node: left half of the outline in the producer color, right half split between the reading projects
+// box outline with left corner radius `rl` and right corner radius `rr` (rr = H / 2: round end, like a source)
+const boxPath = (W, H, rl, rr) => `M${rl},0 H${W - rr} A${rr},${rr} 0 0 1 ${W},${rr} V${H - rr} A${rr},${rr} 0 0 1 ${W - rr},${H} H${rl} A${rl},${rl} 0 0 1 0,${H - rl} V${rl} A${rl},${rl} 0 0 1 ${rl},0 Z`;
+function frontier(g, n, bands, rx) {
+  // hybrid shape: producer corners on the left (model or seed), source round end on the right
+  const W = LNW, H = LNH, l = rx, r = H / 2, cx = W / 2;
+  el("path", {class: "half", stroke: color(n.p), d: `M${cx},0 H${l} A${l},${l} 0 0 0 0,${l} V${H - l} A${l},${l} 0 0 0 ${l},${H} H${cx}`}, g);
+  const right = `M${cx},0 H${W - r} A${r},${r} 0 0 1 ${W - r},${H} H${cx}`;
+  const shown = bands.slice(0, MAXREADERS);
+  // one continuous piece per reading project along the right half, separated by small gaps
+  const total = 2 * (cx - r) + Math.PI * r, gap = shown.length > 1 ? 6 : 0;
+  const piece = (total - gap * (shown.length - 1)) / shown.length;
+  shown.forEach((bp, k) => el("path", {class: "half seg", stroke: color(bp), d: right,
+    "stroke-dasharray": `${Math.max(piece - 2.6, 0.1)} ${total}`, "stroke-dashoffset": -(k * (piece + gap) + (gap ? 1.3 : 0))}, g));
+  if (bands.length > MAXREADERS) el("text", {class: "more", x: W - r + 6, y: 15}, g).textContent = `+${bands.length - MAXREADERS}`;
 }
 function renderLineage() {
   vp.textContent = "";
@@ -491,13 +546,15 @@ function renderLineage() {
     statsEl.textContent = "No model selected";
     return;
   }
+  const focus = R(lin), adj = lineageAdjacency();
   const limit = depthEl.value === "" ? null : +depthEl.value, d = dirEl.value;
-  const upD = d === "down" ? new Map([[lin, 0]]) : walk(lin, up, 0, limit);
-  const downD = d === "up" ? new Map([[lin, 0]]) : walk(lin, down, 1, limit);
+  const upD = d === "down" ? new Map([[focus, 0]]) : lineageWalk(focus, adj.up, limit);
+  const downD = d === "up" ? new Map([[focus, 0]]) : lineageWalk(focus, adj.down, limit);
   const column = new Map();
   for (const [i, k] of upD) column.set(i, -k);
   for (const [i, k] of downD) if (!column.has(i) || k <= -column.get(i)) column.set(i, k);
-  for (const i of [...column.keys()]) if (i !== lin && hidden.has(N[i].p)) column.delete(i);
+  const shown = i => !hidden.has(N[i].p) || readers(i).length > 0;
+  for (const i of [...column.keys()]) if (i !== focus && !shown(i)) column.delete(i);
   const cols = new Map();
   for (const [i, l] of column) (cols.get(l) || cols.set(l, []).get(l)).push(i);
   const lv = [...cols.keys()].sort((a, b) => a - b), pos = new Map();
@@ -505,25 +562,43 @@ function renderLineage() {
     cols.get(l).sort((a, b) => N[a].p.localeCompare(N[b].p) || N[a].n.localeCompare(N[b].n) || N[a].id.localeCompare(N[b].id))
       .forEach((i, r) => pos.set(i, [(l - lv[0]) * COLW, r * LROW]));
   }
-  const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map();
-  let links = 0;
+  const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map(), drawn = new Set();
+  let links = 0, merged = 0;
   for (const e of E) {
-    if (!pos.has(e[0]) || !pos.has(e[1])) continue;
-    const [x1, y1] = pos.get(e[0]), [x2, y2] = pos.get(e[1]), mx = (x1 + LNW + x2) / 2;
+    const u = R(e[0]), v = R(e[1]);
+    if (u === v || !pos.has(u) || !pos.has(v)) continue;
+    const key = `${u}>${v}>${edgeClass(e)}`;
+    if (drawn.has(key)) continue;
+    drawn.add(key);
+    const [x1, y1] = pos.get(u), [x2, y2] = pos.get(v), mx = (x1 + LNW + x2) / 2;
     const p = el("path", {class: `ledge ${edgeClass(e)}`, d: `M${x1 + LNW},${y1 + LNH / 2} C${mx},${y1 + LNH / 2} ${mx},${y2 + LNH / 2} ${x2},${y2 + LNH / 2}`}, eg);
     el("title", {}, p).textContent = e[2] === "declared" ? `dbt dependency: ${N[e[0]].n} → ${N[e[1]].n}`
       : `match ${e[3]} / ${e[4]}${e[5] ? ": " + e[5] : ""}\\n${N[e[0]].n} → ${N[e[1]].n}`;
-    p._k = [e[0], e[1]];
+    p._k = [u, v];
     links++;
   }
   for (const [i, [x, y]] of pos) {
-    const n = N[i], g = el("g", {class: "lnode" + (i === lin ? " focus" : "") + (n.x ? " ext" : ""), transform: `translate(${x},${y})`}, ng);
-    el("rect", {class: "bg", width: LNW, height: LNH, rx: 6}, g);
-    el("rect", {class: "box", width: LNW, height: LNH, rx: 6, fill: color(n.p), stroke: color(n.p)}, g);
+    const n = N[i], bands = readers(i), sources = members[i].slice(1);
+    if (sources.length) merged++;
+    const g = el("g", {class: "lnode" + (i === focus ? " focus" : "") + (n.x ? " ext" : "") + (bands.length ? " duo" : ""), transform: `translate(${x},${y})`}, ng);
+    // the shape tells the type (the fill is the project): source = pill, seed = square corners, model and snapshot = rounded
+    const rx = n.t === "source" ? LNH / 2 : n.t === "seed" ? 0 : 6, tx = n.t === "source" ? 16 : 9;
+    if (bands.length) {
+      const d = boxPath(LNW, LNH, rx, LNH / 2);
+      el("path", {class: "bg", d}, g);
+      el("path", {class: "box", d, fill: color(n.p), stroke: color(n.p)}, g);
+    } else {
+      el("rect", {class: "bg", width: LNW, height: LNH, rx}, g);
+      el("rect", {class: "box", width: LNW, height: LNH, rx, fill: color(n.p), stroke: color(n.p)}, g);
+    }
+    if (bands.length) frontier(g, n, bands, rx);
     const cut = (s, m) => s.length > m ? s.slice(0, m - 1) + "…" : s;
-    el("text", {x: 9, y: 17}, g).textContent = cut(n.n, 34) + (n.x ? "  ⚠ external" : n.o !== null ? "  ↺ same project" : "");
-    el("text", {x: 9, y: 33, class: "sub"}, g).textContent = cut(`${n.t} · ${n.p} · ${n.r || "no relation"}`, 46);
-    el("title", {}, g).textContent = `${n.n}\\ntype: ${n.t}\\nproject: ${n.p}\\nrelation: ${n.r || "-"}\\nid: ${n.id}${n.x ? "\\nexternal source: no producer found" : ""}${n.o !== null ? `\\nproduced in this project by ${N[n.o].n} (${N[n.o].id}), not linked: see same_project in the report` : ""}`;
+    el("text", {x: tx, y: 17}, g).textContent = (n.t === "snapshot" ? "◷ " : "") + cut(n.n, 34) + (n.x ? "  ⚠ external" : n.o !== null ? "  ↺ same project" : "");
+    el("text", {x: tx, y: 33, class: "sub"}, g).textContent = cut(n.r || "no relation", 44);
+    // short hover text: what, where, and the one fact that matters for this node
+    const readBy = bands.map(bp => { const k = sources.filter(m => N[m].p === bp).length; return k > 1 ? `${bp} (${k} sources)` : bp; });
+    const notes = [n.x ? "external source: no producer found" : "", n.o !== null ? `produced in this project by ${N[n.o].n}, not linked` : "", readBy.length ? "read by " + readBy.join(", ") : ""].filter(Boolean);
+    el("title", {}, g).textContent = [`${n.n} · ${n.t} · ${n.p}`, n.r || "no relation", ...notes].join("\\n");
     g.addEventListener("mouseenter", () => {
       // keep the hovered node, its direct links and the nodes at their other end
       const near = new Set([i]);
@@ -538,10 +613,10 @@ function renderLineage() {
     g.addEventListener("click", () => { if (!moved) openLineage(i); });
     els.set(i, g);
   }
-  statsEl.textContent = `${pos.size} nodes, ${links} links`;
+  statsEl.textContent = `${pos.size} nodes, ${links} links` + (merged ? `, ${merged} merged` : "");
   vp.classList.remove("anim");
   // readable zoom around the focused node rather than a tiny overview; "Fit" shows everything
-  const [fx, fy] = pos.get(lin);
+  const [fx, fy] = pos.get(focus);
   fitView(maxZoom(), 0.85, [fx + LNW / 2, fy + LNH / 2]);
 }
 function openLineage(i) {
@@ -585,8 +660,17 @@ levelEl.addEventListener("change", () => {
   if (level === "project" && focusKey !== null && focusKey.startsWith("Q|")) focusKey = "P|" + focusKey.slice(2);
   show();
 });
-mqEl.addEventListener("input", () => { const i = resolveNode(mqEl.value); if (i !== null && i !== lin) openLineage(i); });
-mqEl.addEventListener("change", () => { const i = resolveNode(mqEl.value, true); if (i !== null) openLineage(i); });
+// open on a pick from the suggestion list only: while typing, a prefix can be the exact name of another node
+mqEl.addEventListener("input", e => {
+  if (e.inputType && e.inputType !== "insertReplacementText") return;
+  const r = resolveNode(mqEl.value);
+  if (r && r.i !== undefined && r.i !== lin) openLineage(r.i);
+});
+mqEl.addEventListener("change", () => {
+  const v = mqEl.value.trim(), r = resolveNode(v, true);
+  if (r && r.i !== undefined) openLineage(r.i);
+  else if (v) statsEl.textContent = r ? `${r.many} nodes match "${v}": pick one in the list` : `No node matches "${v}"`;
+});
 dirEl.addEventListener("change", show);
 depthEl.addEventListener("change", show);
 consDepthEl.addEventListener("change", () => { applyConsumerDepth(); show(); });
@@ -628,6 +712,7 @@ def render_view(graph: LineageGraph) -> str:
                 "d": view_node.dataset,
                 "x": view_node.external,
                 "o": None if view_node.own_producer is None else index[view_node.own_producer],
+                "m": None if view_node.merged_into is None else index[view_node.merged_into],
             }
             for view_node in lineage.nodes
         ],
