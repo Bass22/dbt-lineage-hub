@@ -284,8 +284,9 @@ def test_graph_view_legend_list_stays_open_while_toggling(tmp_path: Path) -> Non
     # the line keeps a prefix: from the first project that does not fit, every one goes behind "+N";
     # N counts the projects of the view, not the hidden ones listed to be shown again
     assert 'chips.slice(first).forEach(b => b.classList.add("cut"));' in html
-    behind = 'chips.filter(b => b.classList.contains("cut") && !hidden.has(b.dataset.p)).length;'
-    assert f"const behind = {behind}" in html
+    behind_more = 'b => b.classList.contains("cut") && !hidden.has(b.dataset.p);'
+    assert f"const behindMore = {behind_more}" in html
+    assert "const behind = [...legendEl.children].filter(behindMore).length;" in html
 
 
 def test_graph_view_lineage_has_three_levels(tmp_path: Path) -> None:
@@ -353,3 +354,17 @@ def test_graph_view_search_shows_the_path_of_the_focus(tmp_path: Path) -> None:
     assert "#mqwrap.editing #crumbs{display:none}" in html
     assert "if (b) zoomTo(b.dataset.zl);" in html
     assert "renderCrumbs();" in html
+
+
+def test_graph_view_search_finds_projects_and_datasets(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # T107: projects and datasets are suggested too, and open the lineage at their level
+    assert 'placeholder="Search a project, dataset, model or table"' in html
+    assert '...projects.map(p => ({kind: "project", key: p,' in html
+    assert '...[...dsMembers.keys()].map(k => ({kind: "dataset", key: k,' in html
+    assert 'if (o.kind === "model") openLineage(o.key); else focusOn(o.kind, [o.key]);' in html
