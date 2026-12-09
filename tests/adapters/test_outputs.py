@@ -241,3 +241,29 @@ def test_report_html_folds_long_sections(tmp_path: Path) -> None:
     assert '<section id="collisions"><details open><summary>' in html
     assert '<h2>Unresolved sources</h2><span class="help">' in html
     assert "<script" not in html
+
+
+def test_report_html_puts_what_to_handle_first_and_candidates_ready_to_validate(
+    tmp_path: Path,
+) -> None:
+    graph, report = sample()
+    path = tmp_path / "report.html"
+
+    write_text(path, render_html(graph, report))
+
+    html = path.read_text()
+    # T100: to fix, then to review, then information
+    order = ["manifest_errors", "invalid_overrides", "collisions", "candidates", "project_cycles"]
+    order += ["node_cycles", "unresolved_sources", "same_project", "match_edges", "project_view"]
+    positions = [html.index(f'<section id="{key}">') for key in order]
+    assert positions == sorted(positions)
+    candidates = re.search(r'<section id="candidates">.*?</section>', html, re.S)
+    assert candidates
+    section = candidates.group(0)
+    # one group per pair of projects, relations side by side with the differing part highlighted
+    assert '<summary><b>cons</b> ← <b>prod</b> <span class="count">1</span></summary>' in section
+    assert "db.<wbr><mark>other</mark>.<wbr>moved" in section
+    assert "db.<wbr><mark>sch</mark>.<wbr>moved" in section
+    # the override entries to add once validated, selected in one click
+    assert '<pre class="yaml">  - consumer_project: &quot;cons&quot;' in section
+    assert "    producer_unique_id: &quot;model.prod.moved&quot;" in section

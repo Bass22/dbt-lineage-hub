@@ -15,7 +15,7 @@ class ReportSection:
     issue_kind: IssueKind | None = None
 
 
-# Display order, also the order of the navigation.
+# Display order, also the order of the navigation: to fix, to review, then information.
 SECTIONS = (
     ReportSection(
         "summary",
@@ -27,6 +27,27 @@ SECTIONS = (
         "Manifest errors",
         "Manifests that could not be read; other projects are still processed.",
         severity="err",
+    ),
+    ReportSection(
+        "invalid_overrides",
+        "Invalid overrides",
+        "Overrides pointing to an unknown source, project or producer; ignored.",
+        severity="err",
+        issue_kind=IssueKind.INVALID_OVERRIDE,
+    ),
+    ReportSection(
+        "collisions",
+        "Collisions",
+        "Sources matching several producers; no link until an override picks one.",
+        severity="warn",
+        issue_kind=IssueKind.AMBIGUOUS,
+    ),
+    ReportSection(
+        "candidates",
+        "Candidates",
+        "Unique match on database and table name only (e.g. different schema); not exact.",
+        severity="warn",
+        issue_kind=IssueKind.CANDIDATE,
     ),
     ReportSection(
         "project_cycles",
@@ -47,31 +68,10 @@ SECTIONS = (
         issue_kind=IssueKind.EXTERNAL,
     ),
     ReportSection(
-        "collisions",
-        "Collisions",
-        "Sources matching several producers; no link until an override picks one.",
-        severity="warn",
-        issue_kind=IssueKind.AMBIGUOUS,
-    ),
-    ReportSection(
-        "candidates",
-        "Candidates",
-        "Unique match on database and table name only (e.g. different schema); not exact.",
-        severity="warn",
-        issue_kind=IssueKind.CANDIDATE,
-    ),
-    ReportSection(
         "same_project",
         "Same-project sources",
         "Sources reading their own project's relation; not linked, to avoid cycles.",
         issue_kind=IssueKind.SAME_PROJECT,
-    ),
-    ReportSection(
-        "invalid_overrides",
-        "Invalid overrides",
-        "Overrides pointing to an unknown source, project or producer; ignored.",
-        severity="err",
-        issue_kind=IssueKind.INVALID_OVERRIDE,
     ),
     ReportSection(
         "match_edges",
