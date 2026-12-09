@@ -23,7 +23,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #bar{flex:none;position:relative;z-index:2;border-bottom:1px solid var(--line);box-shadow:0 1px 3px rgba(16,24,40,.06)}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:46px;padding:8px 14px}
 .row+.row{min-height:38px;padding:6px 14px;border-top:1px solid var(--line);background:#fafbfc}
-.brand{margin-right:4px;font-size:14px;white-space:nowrap}
+.brand{margin-right:4px;padding:2px 4px;border-radius:6px;color:inherit;font-size:14px;white-space:nowrap;text-decoration:none;transition:background .15s}
+.brand:hover{background:var(--soft)}
 .brand span{color:var(--muted);font-weight:400}
 .seg{display:inline-flex;padding:2px;border-radius:8px;background:#e9ecf1}
 .seg label{position:relative}
@@ -33,7 +34,24 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
 input[type=search],select{height:30px;padding:0 8px;border:1px solid #ccd2db;border-radius:6px;background:var(--panel);color:inherit;font:inherit;transition:border-color .15s,box-shadow .15s}
 input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,91,216,.18)}
-#q,#mq{flex:1 1 200px;min-width:150px;max-width:340px}
+#q,#mqwrap{flex:1 1 200px;min-width:150px;max-width:340px}
+#mqwrap{position:relative;display:flex}
+#mq{flex:1;min-width:0;width:100%}
+.pop{position:absolute;top:calc(100% + 4px);z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(16,24,40,.16)}
+#msug{left:0;right:0;margin:0;padding:4px;min-width:300px;max-height:min(60vh,440px);overflow:auto;list-style:none;text-align:left}
+#msug li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:1px 8px;padding:6px 8px;border-radius:6px;cursor:pointer}
+#msug li.on{background:#eef3ff}
+#msug li:hover{background:var(--soft)}
+#msug .t{width:16px;height:10px;border:1.4px solid;border-radius:3px}
+#msug .t-source{border-radius:5px}
+#msug .t-seed{border-radius:0}
+#msug .nm{overflow:hidden;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+#msug .pj{font-size:12px;font-weight:600;white-space:nowrap}
+#msug .rl{grid-column:2/4;overflow:hidden;color:var(--muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+#msug .dots{display:inline-flex;gap:2px;margin-left:6px;vertical-align:middle}
+#msug .dots i{width:7px;height:7px;border-radius:50%}
+#msug li.more{display:block;color:var(--muted);font-size:12px;cursor:default}
+#msug li.more:hover{background:none}
 #lctl{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:8px 10px}
 #stats{margin-left:auto;color:var(--muted);white-space:nowrap}
 #legend{display:flex;flex-wrap:wrap;gap:6px}
@@ -116,6 +134,7 @@ svg.drag{cursor:grabbing}
 #welcome>*{width:min(580px,100%)}
 #welcome h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
 #wsum{margin:4px 0 18px;color:var(--muted)}
+#welcome #mqwrap{width:100%;max-width:none}
 #welcome #mq{width:100%;max-width:none;height:44px;padding:0 14px;border-radius:10px;font-size:15px;box-shadow:0 1px 3px rgba(16,24,40,.08)}
 #welcome h2{margin:30px 0 8px;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 #wtop{margin:0;padding:0;list-style:none}
@@ -132,7 +151,7 @@ svg.drag{cursor:grabbing}
 </style></head><body>
 <header id="bar">
 <div class="row">
-<strong class="brand">dbt lineage <span>cross-project</span></strong>
+<a id="home" class="brand" href="#view=lineage" title="Start screen"><strong>dbt lineage</strong> <span>cross-project</span></a>
 <span class="seg" role="radiogroup" aria-label="View">
 <label><input type="radio" name="view" value="lineage" checked><span>Model lineage</span></label>
 <label><input type="radio" name="view" value="table"><span>Table</span></label>
@@ -141,8 +160,7 @@ svg.drag{cursor:grabbing}
 <input id="q" type="search" placeholder="Filter by project, dataset, table or model" aria-label="Filter">
 <select id="level" class="off" title="Graph level" aria-label="Graph level"><option value="project" selected>Level: project</option><option value="dataset">Level: dataset (all dependencies)</option></select>
 <span id="lctl" class="off">
-<input id="mq" type="search" list="models" placeholder="Search a model, source, unique_id or relation" aria-label="Model">
-<datalist id="models"></datalist>
+<span id="mqwrap"><input id="mq" type="search" placeholder="Search a model, source, table or project" aria-label="Model" role="combobox" aria-expanded="false" aria-controls="msug" aria-autocomplete="list" autocomplete="off"><ul id="msug" class="pop off" role="listbox" aria-label="Matching nodes"></ul></span>
 <select id="dir" aria-label="Direction"><option value="both">Upstream + downstream</option><option value="up">Upstream</option><option value="down">Downstream</option></select>
 <select id="depth" aria-label="Depth"><option value="">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
 </span>
@@ -349,7 +367,7 @@ tableEl.addEventListener("click", e => {
   const f = e.target.closest("a[data-f]"), th = e.target.closest("th[data-c]"), tr = e.target.closest("tr[data-k]");
   const l = e.target.closest("a[data-l]");
   if (l) { openLineage(+l.dataset.l); }
-  else if (f) { focusKey = f.dataset.f; show(); }
+  else if (f) { focusKey = f.dataset.f; pushNext = true; show(); }
   else if (th) { const c = +th.dataset.c; sortDir = c === sortCol ? -sortDir : 1; sortCol = c; renderTable(); }
   else if (tr) {
     // expand / collapse in place: the rest of the table and the scroll position are kept
@@ -452,6 +470,7 @@ function renderGraph() {
       if (moved) return;
       if (focusKey !== null && (focusKey === key || sameDataset(key, focusKey))) focusKey = null;
       else { focusKey = key; if (drill) level = "dataset"; }
+      pushNext = true;
       show();
     });
     els.set(key, g);
@@ -524,9 +543,49 @@ N.forEach(n => nameCount.set(n.n, (nameCount.get(n.n) || 0) + 1));
 // the project is named only when the same name exists elsewhere
 const nodeLabel = i => nameCount.get(N[i].n) > 1 ? `${N[i].n} (${N[i].p})` : N[i].n;
 const mqEl = document.getElementById("mq"), dirEl = document.getElementById("dir"), depthEl = document.getElementById("depth");
-document.getElementById("models").innerHTML = N.map((n, i) => ({i, l: nodeLabel(i)})).sort((a, b) => a.l.localeCompare(b.l))
-  .map(o => `<option value="${esc(o.l)}">${esc(N[o.i].t)} · ${esc(N[o.i].r || N[o.i].id)}</option>`).join("");
-let lin = null;
+let lin = null, pushNext = false;
+// a project name in a darker shade of its color, readable as text
+const darker = p => `color-mix(in oklab, ${color(p)} 62%, #1c2330)`;
+// suggestions: one entry per box (a source merged into its producer's box is the same table), with its
+// project and relation; typing only lists them, a pick or Enter opens the lineage
+const msugEl = document.getElementById("msug"), boxIds = [];
+N.forEach((n, i) => { if (n.m === null) boxIds.push(i); });
+const hay = boxIds.map(i => `${N[i].n} ${N[i].p} ${N[i].r || ""} ${N[i].id}`.toLowerCase());
+let sugg = [], active = -1;
+function closeSugg() {
+  msugEl.classList.add("off"); mqEl.setAttribute("aria-expanded", "false"); mqEl.removeAttribute("aria-activedescendant");
+  sugg = []; active = -1;
+}
+function markActive() {
+  msugEl.querySelectorAll("li[data-i]").forEach((li, k) => { li.classList.toggle("on", k === active); li.setAttribute("aria-selected", k === active); });
+  const on = msugEl.querySelector("li.on");
+  if (on) { on.scrollIntoView({block: "nearest"}); mqEl.setAttribute("aria-activedescendant", on.id); }
+}
+function suggest() {
+  const q = mqEl.value.trim().toLowerCase();
+  if (!q) { closeSugg(); return; }
+  const words = q.split(/ +/), found = [];
+  for (let k = 0; k < boxIds.length; k++) {
+    if (!words.every(w => hay[k].includes(w))) continue;
+    const i = boxIds[k], nm = N[i].n.toLowerCase();
+    // best text match first, then tables built in the hub, the most read first
+    found.push([nm === q ? 0 : nm.startsWith(words[0]) ? 1 : nm.includes(words[0]) ? 2 : 3, N[i].t === "source" ? 1 : 0, -members[i].length, nm.length, k]);
+  }
+  found.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3] || hay[a[4]].localeCompare(hay[b[4]]));
+  sugg = found.slice(0, 12).map(f => boxIds[f[4]]);
+  active = sugg.length ? 0 : -1;
+  msugEl.innerHTML = sugg.map((i, k) => {
+    const n = N[i], rs = mergedReaders(i);
+    return `<li role="option" id="ms${k}" data-i="${i}"><i class="t t-${n.t}" style="border-color:${color(n.p)};background:color-mix(in oklab, ${color(n.p)} 22%, white)"></i>`
+      + `<span class="nm">${n.t === "snapshot" ? "◷ " : ""}${esc(n.n)}</span><span class="pj" style="color:${darker(n.p)}">${esc(n.p)}`
+      + (rs.length ? `<span class="dots" title="read by ${esc(rs.join(", "))}">${rs.slice(0, MAXREADERS).map(p => `<i style="background:${color(p)}"></i>`).join("")}</span>` : "")
+      + `</span><span class="rl">${esc(n.r || n.id)}</span></li>`;
+  }).join("")
+    + (found.length > sugg.length ? `<li class="more" aria-disabled="true">${(found.length - sugg.length).toLocaleString("en")} more: keep typing</li>` : "")
+    + (found.length ? "" : `<li class="more" aria-disabled="true">No model, source or table matches</li>`);
+  msugEl.classList.remove("off"); mqEl.setAttribute("aria-expanded", "true");
+  markActive();
+}
 const LNW = 230, LNH = 42, COLW = 330, LROW = 58, MAXREADERS = 5;
 const edgeClass = e => e[2] === "declared" ? "e-declared" : e[4] === "pending" ? "e-pending" : e[3] === "configured" ? "e-configured" : "e-exact";
 
@@ -667,7 +726,7 @@ function renderLineage() {
   fitView(maxZoom(), 0.85, [fx + LNW / 2, fy + LNH / 2]);
 }
 function openLineage(i) {
-  lin = i; mode = "lineage"; show();
+  lin = i; mode = "lineage"; pushNext = true; show();
 }
 
 // ---- start screen (Model lineage with no model selected) ----
@@ -687,10 +746,10 @@ document.getElementById("wtoph").classList.toggle("off", !D.top.length);
 wtopEl.addEventListener("click", e => { const b = e.target.closest("button[data-i]"); if (b) openLineage(+b.dataset.i); });
 // one search box: in the middle of the start screen, in the toolbar once a lineage is shown
 function placeSearch(home) {
-  const target = home ? wsearchEl : lctlEl;
-  if (mqEl.parentNode === target) return;
+  const target = home ? wsearchEl : lctlEl, wrap = document.getElementById("mqwrap");
+  if (wrap.parentNode === target) return;
   const focused = document.activeElement === mqEl;
-  if (home) target.appendChild(mqEl); else target.prepend(mqEl);
+  if (home) target.appendChild(wrap); else target.prepend(wrap);
   if (focused) mqEl.focus({preventScroll: true});
 }
 
@@ -727,10 +786,19 @@ function show() {
     if (consDepthEl.value !== "1") hash += "&cdepth=" + (consDepthEl.value || "all");
   }
   if (isGraph && level !== "project") hash += "&level=" + level;
-  try { history.replaceState(null, "", hash); } catch (e) { /* not available on every origin */ }
+  // a navigation (model, start screen, view, focus) adds a history entry, so Back returns to the previous state
+  const push = pushNext && hash !== location.hash;
+  pushNext = false;
+  try { push ? history.pushState(null, "", hash) : history.replaceState(null, "", hash); } catch (e) { /* not available on every origin */ }
 }
-document.querySelectorAll('input[name="view"]').forEach(r => r.addEventListener("change", () => { mode = r.value; show(); }));
-focusEl.addEventListener("click", () => { focusKey = null; show(); });
+document.querySelectorAll('input[name="view"]').forEach(r => r.addEventListener("change", () => { mode = r.value; pushNext = true; show(); }));
+focusEl.addEventListener("click", () => { focusKey = null; pushNext = true; show(); });
+// the title goes back to the start screen
+document.getElementById("home").addEventListener("click", e => {
+  e.preventDefault();
+  lin = null; mode = "lineage"; mqEl.value = ""; closeSugg(); pushNext = true; show();
+  mqEl.focus({preventScroll: true});
+});
 qEl.addEventListener("input", show);
 const levelEl = document.getElementById("level");
 levelEl.addEventListener("change", () => {
@@ -738,37 +806,55 @@ levelEl.addEventListener("change", () => {
   if (level === "project" && focusKey !== null && focusKey.startsWith("Q|")) focusKey = "P|" + focusKey.slice(2);
   show();
 });
-// open on a pick from the suggestion list only: while typing, a prefix can be the exact name of another node
-mqEl.addEventListener("input", e => {
-  if (!mqEl.value && lin !== null) { lin = null; show(); return; }
-  if (e.inputType && e.inputType !== "insertReplacementText") return;
-  const r = resolveNode(mqEl.value);
-  if (r && r.i !== undefined && r.i !== lin) openLineage(r.i);
+// typing lists suggestions and never changes the view; erasing keeps the lineage on screen
+mqEl.addEventListener("input", suggest);
+mqEl.addEventListener("keydown", e => {
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && sugg.length) {
+    e.preventDefault();
+    active = (active + (e.key === "ArrowDown" ? 1 : -1) + sugg.length) % sugg.length;
+    markActive();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (sugg.length && active >= 0) { const i = sugg[active]; closeSugg(); openLineage(i); return; }
+    const v = mqEl.value.trim(), r = resolveNode(v, true);
+    if (r && r.i !== undefined) { closeSugg(); openLineage(r.i); }
+    else if (v) statsEl.textContent = r ? `${r.many} nodes match "${v}": pick one in the list` : `No node matches "${v}"`;
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    closeSugg();
+    if (lin !== null) mqEl.value = nodeLabel(lin);
+  }
 });
-mqEl.addEventListener("change", () => {
-  const v = mqEl.value.trim(), r = resolveNode(v, true);
-  if (r && r.i !== undefined) openLineage(r.i);
-  else if (v) statsEl.textContent = r ? `${r.many} nodes match "${v}": pick one in the list` : `No node matches "${v}"`;
+msugEl.addEventListener("mousedown", e => e.preventDefault());
+msugEl.addEventListener("click", e => {
+  const li = e.target.closest("li[data-i]");
+  if (li) { closeSugg(); openLineage(+li.dataset.i); }
 });
+mqEl.addEventListener("blur", () => { closeSugg(); if (lin !== null && !mqEl.value.trim()) mqEl.value = nodeLabel(lin); });
 dirEl.addEventListener("change", show);
 depthEl.addEventListener("change", show);
 consDepthEl.addEventListener("change", () => { applyConsumerDepth(); show(); });
 window.addEventListener("resize", () => { if (mode !== "table") show(); });
 
-const params = new URLSearchParams(location.hash.slice(1));
-const wantedView = params.get("view"), wanted = params.get("focus");
-if (["2", "3", "4", "5", "all"].includes(params.get("cdepth"))) {
-  consDepthEl.value = params.get("cdepth") === "all" ? "" : params.get("cdepth");
-  applyConsumerDepth();
+// the URL hash holds the state: read at load and on Back / Forward
+function applyHash() {
+  const params = new URLSearchParams(location.hash.slice(1)), view = params.get("view"), wanted = params.get("focus");
+  mode = ["table", "graph"].includes(view) ? view : "lineage";
+  if (mode === "lineage") {
+    const i = wanted === null ? -1 : N.findIndex(n => n.id === wanted);
+    lin = i >= 0 ? i : null;
+    if (lin === null) mqEl.value = "";
+    dirEl.value = ["up", "down"].includes(params.get("dir")) ? params.get("dir") : "both";
+    depthEl.value = ["1", "2", "3", "4", "5"].includes(params.get("depth")) ? params.get("depth") : "";
+    return;
+  }
+  const cd = params.get("cdepth"), cdv = ["2", "3", "4", "5", "all"].includes(cd) ? (cd === "all" ? "" : cd) : "1";
+  if (consDepthEl.value !== cdv) { consDepthEl.value = cdv; applyConsumerDepth(); }
+  focusKey = wanted && (G.some(g => rowMatches(g, wanted)) || datasetLinks().some(o => linkHasFocus(o, wanted))) ? wanted : null;
+  if (mode === "graph") level = params.get("level") === "dataset" ? "dataset" : "project";
 }
-if (["table", "graph"].includes(wantedView)) mode = wantedView;
-if (mode === "lineage") {
-  const i = N.findIndex(n => n.id === wanted);
-  if (i >= 0) lin = i;
-  if (["up", "down"].includes(params.get("dir"))) dirEl.value = params.get("dir");
-  if (["1", "2", "3", "4", "5"].includes(params.get("depth"))) depthEl.value = params.get("depth");
-} else if (wanted && (G.some(g => rowMatches(g, wanted)) || datasetLinks().some(o => linkHasFocus(o, wanted)))) focusKey = wanted;
-if (["project", "dataset"].includes(params.get("level"))) level = params.get("level");
+window.addEventListener("popstate", () => { closeSugg(); applyHash(); show(); });
+applyHash();
 show();
 if (mode === "lineage" && lin === null) mqEl.focus({preventScroll: true});
 </script></body></html>

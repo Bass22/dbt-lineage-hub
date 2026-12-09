@@ -180,7 +180,7 @@ def test_graph_view_opens_on_model_lineage_with_a_start_screen(tmp_path: Path) -
     tabs = re.findall(r'name="view" value="(\w+)"( checked)?', html)
     assert tabs == [("lineage", " checked"), ("table", ""), ("graph", "")]
     assert 'let mode = "lineage"' in html
-    assert '["table", "graph"].includes(wantedView)' in html
+    assert 'mode = ["table", "graph"].includes(view) ? view : "lineage";' in html
     # start screen: search, summary and the tables read by the most projects
     for part in ('id="welcome"', 'id="wsearch"', 'id="wsum"', 'id="wtop"'):
         assert part in html
@@ -217,3 +217,24 @@ def test_graph_view_dataset_level_has_one_box_per_dataset(tmp_path: Path) -> Non
     assert "datasetProject.get(n.d)" in links
     # the database is hidden only when it is the project's own one
     assert 'text.replace(` · ${dbOf.get(project)}.`, " · ")' in html
+
+
+def test_graph_view_search_lists_one_suggestion_per_box_and_keeps_history(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # T94: own suggestion list, one entry per box (a merged source is not listed again)
+    assert "<datalist" not in html
+    assert 'role="combobox"' in html and '<ul id="msug"' in html and 'role="listbox"' in html
+    assert "N.forEach((n, i) => { if (n.m === null) boxIds.push(i); });" in html
+    # typing and erasing never change the view; the title goes back to the start screen
+    assert 'mqEl.addEventListener("input", suggest);' in html
+    assert "lin = null; show(); return;" not in html
+    assert '<a id="home" class="brand" href="#view=lineage"' in html
+    # Back / Forward: a navigation adds a history entry, the hash is read again on popstate
+    assert "history.pushState" in html
+    popstate = 'window.addEventListener("popstate", () => { closeSugg(); applyHash(); show(); });'
+    assert popstate in html
