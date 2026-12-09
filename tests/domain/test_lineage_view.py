@@ -10,6 +10,7 @@ from dbt_lineage_hub.domain.lineage_view import (
     Direction,
     _oklab,
     build_lineage_view,
+    dataset_builders,
     dataset_projects,
     external_merge_map,
     merge_map,
@@ -194,6 +195,16 @@ def test_dataset_projects_name_the_only_project_building_tables_in_a_dataset() -
     # built by several projects, by none (external), or only by ephemeral models: no project
     assert owners == {"db.sales": ProjectId("prod")}
     assert build_lineage_view(graph).dataset_projects == owners
+
+
+def test_dataset_builders_list_every_project_building_tables_in_a_dataset() -> None:
+    nodes = [model("a", "x", schema="shared"), model("b", "y", schema="shared")]
+    nodes += [model("a", "z", schema="own"), source("c", "events", schema="raw")]
+
+    builders = dataset_builders(nodes)
+
+    assert builders == {"db.own": {ProjectId("a")}, "db.shared": {ProjectId("a"), ProjectId("b")}}
+    assert dataset_projects(nodes) == {"db.own": ProjectId("a")}
 
 
 def test_view_merges_the_external_sources_of_one_table() -> None:

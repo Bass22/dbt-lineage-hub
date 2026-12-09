@@ -7,6 +7,7 @@ from typing import Any
 
 from dbt_lineage_hub.domain.global_lineage import MatchReport
 from dbt_lineage_hub.domain.graph import LineageGraph
+from dbt_lineage_hub.domain.lineage_view import dataset_builders
 from dbt_lineage_hub.domain.relation import RelationKey
 
 from .report_json import build_report_document
@@ -186,11 +187,11 @@ def _parts(relation: RelationKey) -> tuple[str, str, str]:
     return (relation.database, relation.schema, relation.identifier)
 
 
-def _marked(relation: RelationKey | None, other: RelationKey | None) -> str:
-    """A relation in monospace, the parts that differ from `other` highlighted."""
+def _marked(relation: RelationKey | None, other: RelationKey | None = None) -> str:
+    """A relation in monospace; with `other`, the parts that differ from it are highlighted."""
     if relation is None:
         return '<code class="rel">no relation</code>'
-    theirs = _parts(other) if other is not None else ("", "", "")
+    theirs = _parts(other) if other is not None else _parts(relation)
     parts = (
         f"<mark>{escape(part)}</mark>" if part != their else escape(part)
         for part, their in zip(_parts(relation), theirs, strict=True)
@@ -254,6 +255,40 @@ def _candidates(issues: Sequence[Mapping[str, Any]], graph: LineageGraph) -> str
     return "".join(html)
 
 
+def _unresolved(issues: Sequence[Mapping[str, Any]], graph: LineageGraph) -> str:
+    """Unresolved sources by dataset; first, those reading a dataset built by other projects."""
+    if not issues:
+        return '<p class="none">None.</p>'
+    relations = {str(node.id): node.relation for node in graph.nodes}
+    builders = {
+        dataset: sorted(project.value for project in projects)
+        for dataset, projects in dataset_builders(graph.nodes).items()
+    }
+    datasets: dict[tuple[str, bool], list[str]] = {}
+    for issue in issues:
+        relation, project = relations.get(issue["source"]), issue["source"].split(":", 1)[0]
+        dataset = relation.dataset if relation else ""
+        # another project builds tables in this dataset, but not this one: probably a broken link
+        broken = dataset in builders and project not in builders[dataset]
+        datasets.setdefault((dataset, broken), []).append(issue["source"])
+    groups = sorted(datasets.items(), key=lambda group: (not group[0][1], -len(group[1]), group[0]))
+    opened = len(issues) <= _FOLD_AFTER or len(groups) == 1
+    html = []
+    for (dataset, broken), sources in groups:
+        rows = [(_code(source) + _marked(relations.get(source)),) for source in sources]
+        summary, content = f"<b>{escape(dataset or 'no relation')}</b>", _table(("Source",), rows)
+        if broken:
+            names = escape(", ".join(builders[dataset]))
+            verb = "builds" if len(builders[dataset]) == 1 else "build"
+            summary += f' <span class="badge warn">built by {names}</span>'
+            content = (
+                f'<p class="help">{names} {verb} tables in this dataset, but none of these: '
+                "a model renamed or deleted, or a table written outside dbt?</p>" + content
+            )
+        html.append(_group(summary, len(sources), content, opened))
+    return "".join(html)
+
+
 def _glossary() -> str:
     items = "".join(f"<dt>{term}</dt><dd>{escape(text)}</dd>" for term, text in _GLOSSARY)
     return f'<section id="glossary"><h2>Glossary</h2><dl>{items}</dl></section>'
@@ -305,6 +340,8 @@ def _tables(graph: LineageGraph, doc: Mapping[str, Any]) -> dict[str, tuple[str,
     )
     tables = {key: (_table(headers, body), len(body)) for key, (headers, body) in rows.items()}
     tables["candidates"] = (_candidates(doc["candidates"], graph), len(doc["candidates"]))
+    unresolved = doc["unresolved_sources"]
+    tables["unresolved_sources"] = (_unresolved(unresolved, graph), len(unresolved))
     return {section.key: tables[section.key] for section in SECTIONS if section.key in tables}
 
 

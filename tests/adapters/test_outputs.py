@@ -17,7 +17,7 @@ from dbt_lineage_hub.application.ports import ManifestReadError
 from dbt_lineage_hub.domain.global_lineage import build_global_lineage
 from dbt_lineage_hub.domain.ids import ProjectId
 from dbt_lineage_hub.domain.lineage import ProjectLineage
-from tests.builders import source
+from tests.builders import model, source
 
 from .sample import sample
 
@@ -267,3 +267,27 @@ def test_report_html_puts_what_to_handle_first_and_candidates_ready_to_validate(
     # the override entries to add once validated, selected in one click
     assert '<pre class="yaml">  - consumer_project: &quot;cons&quot;' in section
     assert "    producer_unique_id: &quot;model.prod.moved&quot;" in section
+
+
+def test_report_html_groups_unresolved_sources_by_dataset(tmp_path: Path) -> None:
+    built = model("prod", "orders", schema="sales")
+    missing = source("cons", "refunds", schema="sales")
+    raw = [source("cons", f"e{i}", schema="raw") for i in range(2)]
+    landing = source("prod", "landing", schema="sales")
+    cons = ProjectLineage(ProjectId("cons"), [missing, *raw], [])
+    prod = ProjectLineage(ProjectId("prod"), [built, landing], [])
+    graph, report = build_global_lineage([cons, prod], [])
+    path = tmp_path / "report.html"
+
+    write_text(path, render_html(graph, report))
+
+    html = path.read_text()
+    unresolved = re.search(r'<section id="unresolved_sources">.*?</section>', html, re.S)
+    assert unresolved
+    section = unresolved.group(0)
+    # T101: another project's source in a dataset built in the hub comes first, flagged
+    flagged = '<b>db.sales</b> <span class="badge warn">built by prod</span> <span class="count">1'
+    assert flagged in section
+    assert section.index(flagged) < section.index('<b>db.raw</b> <span class="count">2')
+    # a project's own source in its own dataset (a table loaded outside dbt) is not flagged
+    assert '<b>db.sales</b> <span class="count">1</span>' in section
