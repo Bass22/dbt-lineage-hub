@@ -40,6 +40,15 @@ input[type=search]:focus,select:focus{outline:0;border-color:var(--accent);box-s
 #mqwrap{flex:1 1 200px;min-width:180px;max-width:520px}
 #mqwrap{position:relative;display:flex}
 #mq{flex:1;min-width:0;width:100%}
+#crumbs{position:absolute;inset:1px;display:flex;align-items:center;gap:2px;padding:0 6px;overflow:hidden;border-radius:6px;background:var(--panel);white-space:nowrap;cursor:text}
+#crumbs button,#crumbs .part,#crumbs .cur{flex:0 1 auto;min-width:0;padding:2px 5px;overflow:hidden;text-overflow:ellipsis}
+#crumbs button{border:0;border-radius:5px;background:none;color:var(--muted);font:inherit;cursor:pointer;transition:background .15s,color .15s}
+#crumbs button:hover{background:var(--soft);color:var(--text)}
+#crumbs .part{color:var(--muted)}
+#crumbs .cur{flex-shrink:0;max-width:70%;font-weight:600}
+#crumbs .chip{width:8px;height:8px;margin-right:5px}
+#crumbs .sep{flex:none;color:#aab1bd}
+#mqwrap.editing #crumbs{display:none}
 .pop{position:absolute;top:calc(100% + 4px);z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(16,24,40,.16)}
 #msug{left:0;right:0;margin:0;padding:4px;min-width:300px;max-height:min(60vh,440px);overflow:auto;list-style:none;text-align:left}
 #msug li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:1px 8px;padding:6px 8px;border-radius:6px;cursor:pointer}
@@ -158,7 +167,7 @@ svg.drag{cursor:grabbing}
 <div class="row">
 <a id="home" class="brand" href="#view=lineage" title="All projects"><strong>dbt lineage</strong> <span>cross-project</span></a>
 <span id="lvlsw" class="seg" role="radiogroup" aria-label="Level"><label><input type="radio" name="lvl" value="project"><span>Projects</span></label><label><input type="radio" name="lvl" value="dataset"><span>Datasets</span></label><label><input type="radio" name="lvl" value="model" checked><span>Models</span></label></span>
-<span id="mqwrap"><input id="mq" type="search" placeholder="Search a model, source, table or project" aria-label="Model" role="combobox" aria-expanded="false" aria-controls="msug" aria-autocomplete="list" autocomplete="off"><ul id="msug" class="pop off" role="listbox" aria-label="Matching nodes"></ul></span>
+<span id="mqwrap"><input id="mq" type="search" placeholder="Search a model, source, table or project" aria-label="Model" role="combobox" aria-expanded="false" aria-controls="msug" aria-autocomplete="list" autocomplete="off"><div id="crumbs" class="off"></div><ul id="msug" class="pop off" role="listbox" aria-label="Matching nodes"></ul></span>
 <span id="lctl">
 <select id="dir" aria-label="Direction"><option value="both">⇄ Both ways</option><option value="up">← Upstream</option><option value="down">→ Downstream</option></select>
 <select id="depth" aria-label="Depth"><option value="">Depth: auto</option><option value="all">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
@@ -705,6 +714,7 @@ function renderLineage() {
   hint("");
   lvlswEl.querySelector(`input[value="${foc === null ? "project" : lvl}"]`).checked = true;
   // nothing focused: the lineage of all projects
+  renderCrumbs();
   if (foc === null) { mqEl.value = ""; if (disp === "table") renderOverviewTable(); else renderOverview(); return; }
   mqEl.value = foc.label;
   const L = LEVELS[lvl], d = dirEl.value, none = new Set(), starts = foc.keys, isStart = new Set(starts);
@@ -845,6 +855,33 @@ function zoomTo(target) {
   }
 }
 lvlswEl.addEventListener("change", e => zoomTo(e.target.value));
+
+// ---- the path of the focus in the search field: project > dataset > box; a part zooms out to it ----
+const mqwrapEl = document.getElementById("mqwrap"), crumbsEl = document.getElementById("crumbs");
+function pathOf(level, key) {
+  const out = [];
+  for (let l = level, k = key; ; k = parentOf(l, k), l = LEVEL_ORDER[LEVEL_ORDER.indexOf(l) - 1]) {
+    out.unshift({level: l, key: k, text: l === "model" ? N[k].n : l === "dataset" ? datasetLabel(k) : k});
+    if (l === "project") return out;
+  }
+}
+function renderCrumbs() {
+  crumbsEl.classList.toggle("off", foc === null);
+  if (foc === null) return;
+  let parts = foc.in !== undefined ? [...pathOf(foc.inLevel, foc.in), {text: plural(foc.keys.length, LEVELS[lvl].unit)}]
+    : foc.keys.length === 1 ? pathOf(lvl, foc.keys[0]) : [{text: foc.label}];
+  // an external table read by several projects belongs to none of them
+  if (lvl === "model" && foc.in === undefined && foc.keys.length === 1 && sharedExt(foc.keys[0])) {
+    const n = N[foc.keys[0]];
+    parts = [{text: "external"}, {text: n.d || ""}, {text: n.n}];
+  }
+  crumbsEl.innerHTML = parts.map((c, j) => {
+    const dot = c.level === "project" ? chip(c.key) : "";
+    return (j ? '<span class="sep">\\u203A</span>' : "") + (j === parts.length - 1 ? `<span class="cur">${dot}${esc(c.text)}</span>`
+      : c.level === undefined ? `<span class="part">${esc(c.text)}</span>`
+      : `<button type="button" data-zl="${c.level}" title="Zoom out to ${esc(c.text)}">${dot}${esc(c.text)}</button>`);
+  }).join("");
+}
 
 // ---- with nothing focused: the lineage of all projects ----
 // linked projects by island, in layers (a project after the projects it reads, each layer in the order of what it
@@ -1025,7 +1062,20 @@ document.getElementById("home").addEventListener("click", e => {
 });
 // typing lists suggestions and never changes the view; erasing keeps the lineage on screen
 mqEl.addEventListener("input", suggest);
-mqEl.addEventListener("click", () => { if (!mqEl.value.trim() || (foc !== null && mqEl.value === foc.label)) suggestDefaults(); });
+const openDefaults = () => { if (!mqEl.value.trim() || (foc !== null && mqEl.value === foc.label)) suggestDefaults(); };
+mqEl.addEventListener("click", openDefaults);
+// out of editing the field shows the path: a part zooms out to it, anywhere else edits the search
+crumbsEl.addEventListener("mousedown", e => {
+  if (e.target.closest("button[data-zl]")) return;
+  e.preventDefault();
+  mqEl.focus();
+  mqEl.select();
+  openDefaults();
+});
+crumbsEl.addEventListener("click", e => { const b = e.target.closest("button[data-zl]"); if (b) zoomTo(b.dataset.zl); });
+mqEl.addEventListener("focus", () => mqwrapEl.classList.add("editing"));
+// a pick leaves the field, which then shows where the lineage opened
+const pickBox = i => { closeSugg(); openLineage(i); mqEl.blur(); };
 mqEl.addEventListener("keydown", e => {
   if ((e.key === "ArrowDown" || e.key === "ArrowUp") && sugg.length) {
     e.preventDefault();
@@ -1033,9 +1083,9 @@ mqEl.addEventListener("keydown", e => {
     markActive();
   } else if (e.key === "Enter") {
     e.preventDefault();
-    if (sugg.length && active >= 0) { const i = sugg[active]; closeSugg(); openLineage(i); return; }
+    if (sugg.length && active >= 0) { pickBox(sugg[active]); return; }
     const v = mqEl.value.trim(), r = resolveNode(v, true);
-    if (r && r.i !== undefined) { closeSugg(); openLineage(r.i); }
+    if (r && r.i !== undefined) pickBox(r.i);
     else if (v) statsEl.textContent = r ? `${r.many} nodes match "${v}": pick one in the list` : `No node matches "${v}"`;
   } else if (e.key === "Escape") {
     e.preventDefault();
@@ -1046,9 +1096,9 @@ mqEl.addEventListener("keydown", e => {
 msugEl.addEventListener("mousedown", e => e.preventDefault());
 msugEl.addEventListener("click", e => {
   const li = e.target.closest("li[data-i]");
-  if (li) { closeSugg(); openLineage(+li.dataset.i); }
+  if (li) pickBox(+li.dataset.i);
 });
-mqEl.addEventListener("blur", () => { closeSugg(); if (foc !== null && !mqEl.value.trim()) mqEl.value = foc.label; });
+mqEl.addEventListener("blur", () => { mqwrapEl.classList.remove("editing"); closeSugg(); if (foc !== null && !mqEl.value.trim()) mqEl.value = foc.label; });
 dirEl.addEventListener("change", () => { opened = new Set(); show(); });
 depthEl.addEventListener("change", () => { opened = new Set(); show(); });
 window.addEventListener("resize", () => { if (disp === "table") renderLegend(); else show(); });
