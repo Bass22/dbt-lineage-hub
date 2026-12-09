@@ -10,6 +10,7 @@ from dbt_lineage_hub.domain.lineage_view import (
     Direction,
     _oklab,
     build_lineage_view,
+    dataset_projects,
     merge_map,
     most_read,
     project_colors,
@@ -175,6 +176,23 @@ def test_view_merges_exact_matches_only() -> None:
     merged = {n.id: n.merged_into for n in view.nodes}
     assert merged == {prod.id: None, exact.id: prod.id, configured.id: None, pending.id: None}
     assert merge_map(view.edges) == {exact.id: prod.id}
+
+
+def test_dataset_projects_name_the_only_project_building_tables_in_a_dataset() -> None:
+    built = model("prod", "orders", schema="sales")
+    read = source("cons", "orders", schema="sales")
+    unmodeled = source("cons", "refunds", schema="sales")
+    shared = [model("a", "x", schema="shared"), model("b", "y", schema="shared")]
+    external = source("cons", "events", schema="landing")
+    ephemeral = model("cons", "tmp", schema="scratch", materialized="ephemeral")
+    nodes = [built, read, unmodeled, *shared, external, ephemeral]
+    graph = LineageGraph(nodes, [match(built, read)])
+
+    owners = dataset_projects(graph.nodes)
+
+    # built by several projects, by none (external), or only by ephemeral models: no project
+    assert owners == {"db.sales": ProjectId("prod")}
+    assert build_lineage_view(graph).dataset_projects == owners
 
 
 def test_traverse_with_merge_map_counts_merged_matches_as_no_level() -> None:

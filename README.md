@@ -107,7 +107,7 @@ The report may contain real project and table names: keep it out of version cont
   - **Shapes**: the color is the project, the shape is the type: model (rounded corners), source (round ends), seed (square corners), snapshot (`◷`), model read as a source (both). A box shows the name and the relation; hover for the project and details.
   - **Search**: pick a suggestion or press Enter. The project is shown only for names that exist more than once; when several nodes match, the view says so.
 - **Table**: one row per producer project, producer dataset and consumer project. Click a row to expand the produced tables and their consumers; click a project or dataset to focus on it.
-- **Graph**: producers on the left, consumers on the right, at project or dataset level. Click a node to focus on it, hover it to highlight its links.
+- **Graph**: producers on the left, consumers on the right, at project or dataset level. A dataset built by a single project appears once, under that project, even when other projects read it; the database is shown only when it is not the project's own (an external dataset). Click a node to focus on it, hover it to highlight its links.
 
 In the Graph and Model lineage views, zoom with the wheel or the `+` / `−` / `Fit` buttons and pan by dragging. The view and focus are kept in the URL, so a state can be shared. Like the report, it may contain real names: keep it out of version control.
 

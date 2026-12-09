@@ -1,6 +1,6 @@
 from collections import deque
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import partial
 
@@ -53,6 +53,8 @@ class LineageView:
     colors: Mapping[ProjectId, str]
     # entry points of the start screen: the tables read by the most projects
     most_read: tuple[NodeId, ...] = ()
+    # Graph dataset level: a dataset built by a single project is drawn under that project
+    dataset_projects: Mapping[str, ProjectId] = field(default_factory=dict)
 
 
 def _oklab(hex_color: str) -> tuple[float, float, float]:
@@ -167,7 +169,9 @@ def build_lineage_view(graph: LineageGraph) -> LineageView:
             )
         )
     colors = project_colors((node.id.project for node in nodes), project_links(graph))
-    return LineageView(tuple(nodes), graph.edges, colors, most_read(graph.edges))
+    return LineageView(
+        tuple(nodes), graph.edges, colors, most_read(graph.edges), dataset_projects(graph.nodes)
+    )
 
 
 def _own_producer(source: Node, index: ProducerIndex) -> NodeId | None:
@@ -189,6 +193,23 @@ def merge_map(edges: Iterable[Edge]) -> dict[NodeId, NodeId]:
         edge.downstream: edge.upstream
         for edge in edges
         if edge.is_match and edge.method is MatchMethod.EXACT
+    }
+
+
+def dataset_projects(nodes: Iterable[Node]) -> dict[str, ProjectId]:
+    """Dataset -> the only project that builds tables in it (physical producers).
+
+    The sources of other projects that read such a dataset are drawn in that project's box. A
+    dataset built by several projects, or by none (external), has no entry.
+    """
+    builders: dict[str, set[ProjectId]] = {}
+    for node in nodes:
+        if node.relation is not None and node.is_physical_producer:
+            builders.setdefault(node.relation.dataset, set()).add(node.id.project)
+    return {
+        dataset: next(iter(projects))
+        for dataset, projects in sorted(builders.items())
+        if len(projects) == 1
     }
 
 

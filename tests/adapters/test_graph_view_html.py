@@ -7,7 +7,7 @@ from dbt_lineage_hub.adapters.graph_view_html import render_view
 from dbt_lineage_hub.adapters.serialization import write_text
 from dbt_lineage_hub.domain.graph import LineageGraph
 from dbt_lineage_hub.domain.node import Node, ResourceType
-from tests.builders import nid
+from tests.builders import declared, match, model, nid, source
 
 from .sample import sample
 
@@ -200,3 +200,20 @@ def test_graph_view_project_level_has_one_link_per_project_pair(tmp_path: Path) 
     # T91: grouped by (producer project, consumer project), not by table row (one per dataset)
     assert "const pair = `${g.pp}|${g.cp}`;" in links
     assert "g.key" not in links
+
+
+def test_graph_view_dataset_level_has_one_box_per_dataset(tmp_path: Path) -> None:
+    built, read = model("prod", "orders", schema="sales"), source("cons", "orders", schema="sales")
+    report = model("cons", "report", schema="marts")
+    graph = LineageGraph([built, read, report], [match(built, read), declared(read, report)])
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    assert _embedded(html)["dataset_projects"] == {"db.marts": "cons", "db.sales": "prod"}
+    links = html[html.index("function datasetLinks()") : html.index("const linkHasFocus")]
+    # T93: a dataset built by a single project is drawn under that project, for its readers too
+    assert "datasetProject.get(n.d)" in links
+    # the database is hidden only when it is the project's own one
+    assert 'text.replace(` · ${dbOf.get(project)}.`, " · ")' in html
