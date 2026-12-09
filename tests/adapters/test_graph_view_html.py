@@ -187,3 +187,16 @@ def test_graph_view_opens_on_model_lineage_with_a_start_screen(tmp_path: Path) -
     data = _embedded(html)
     ids = [node["id"] for node in data["nodes"]]
     assert data["top"] and all(ids[i].split(":", 1)[1].startswith("model.") for i in data["top"])
+
+
+def test_graph_view_project_level_has_one_link_per_project_pair(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    links = html[html.index("function graphLinks()") : html.index("// point at `t`")]
+    # T91: grouped by (producer project, consumer project), not by table row (one per dataset)
+    assert "const pair = `${g.pp}|${g.cp}`;" in links
+    assert "g.key" not in links

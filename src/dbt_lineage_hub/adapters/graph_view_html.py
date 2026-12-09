@@ -391,10 +391,12 @@ function graphLinks() {
     const q = query();
     return datasetLinks().filter(o => !hidden.has(keyProject(o.l)) && !hidden.has(keyProject(o.r)) && (!focusKey || linkHasFocus(o, focusKey)) && (!q || o.text.includes(q)));
   }
+  // one link per (producer project, consumer project): its datasets are summed on that link
   const out = new Map();
   for (const g of visible()) {
-    const o = out.get(g.key) || out.set(g.key, {l: `PP|${g.pp}`, r: `C|${g.cp}`, tables: new Set(), models: new Set(), pending: false,
-      title: `${projectLabel(g.pp)} → ${projectLabel(g.cp)}`}).get(g.key);
+    const pair = `${g.pp}|${g.cp}`;
+    const o = out.get(pair) || out.set(pair, {l: `PP|${g.pp}`, r: `C|${g.cp}`, tables: new Set(), models: new Set(), pending: false,
+      title: `${projectLabel(g.pp)} → ${projectLabel(g.cp)}`}).get(pair);
     g.rows.forEach(r => { o.tables.add(r.p); r.cons.forEach(c => o.models.add(c)); });
     o.pending = o.pending || g.pending;
   }
