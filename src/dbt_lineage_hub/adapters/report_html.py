@@ -29,7 +29,15 @@ nav a:hover{background:#e8ebf0;color:var(--text)}
 section{margin-bottom:16px;padding:18px 20px;background:var(--card);border:1px solid var(--line);
 border-radius:10px;scroll-margin-top:16px}
 section:target{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,91,216,.12)}
-section>.count{float:right;margin-top:3px}
+section>.count,summary>.count{float:right;margin-top:3px}
+summary{display:block;list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary h2::before{content:"\\203A";display:inline-block;width:12px;margin-right:6px;
+color:var(--muted);text-align:center;transition:transform .15s}
+details[open]>summary h2::before{transform:rotate(90deg)}
+summary:hover h2{color:var(--accent)}
+summary .help{display:block;margin:2px 0 0 18px}
+details[open]>summary .help{margin-bottom:14px}
 h2{margin:0;font-size:16px}
 .help{margin:2px 0 14px;color:var(--muted);font-size:13px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px}
@@ -71,7 +79,8 @@ dd{margin:0;color:var(--muted)}
 nav{position:static;flex-direction:row;flex-wrap:wrap;gap:6px}
 nav a{border:1px solid var(--line);background:var(--card)}}
 @media(max-width:560px){.stats+.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}a.stat{transition:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}
+a.stat,summary h2::before{transition:none}}
 @media print{body{background:#fff}nav{display:none}.layout{display:block}
 section{break-inside:avoid}}
 """
@@ -140,11 +149,21 @@ def _table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
     )
 
 
+# a section with more entries is folded: its title, explanation and count stay, a click opens it
+_FOLD_AFTER = 20
+
+
 def _section(key: str, content: str, entries: int | None = None) -> str:
-    count = "" if entries is None else _count(key, entries)
+    title, help_text = escape(BY_KEY[key].title), escape(BY_KEY[key].help)
+    if entries is None:
+        return (
+            f'<section id="{key}"><h2>{title}</h2>'
+            f'<p class="help">{help_text}</p>{content}</section>'
+        )
+    opened = " open" if entries <= _FOLD_AFTER else ""
     return (
-        f'<section id="{key}">{count}<h2>{escape(BY_KEY[key].title)}</h2>'
-        f'<p class="help">{escape(BY_KEY[key].help)}</p>{content}</section>'
+        f'<section id="{key}"><details{opened}><summary>{_count(key, entries)}<h2>{title}</h2>'
+        f'<span class="help">{help_text}</span></summary>{content}</details></section>'
     )
 
 

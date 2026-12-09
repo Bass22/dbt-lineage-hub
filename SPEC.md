@@ -140,7 +140,7 @@ For each run, in the `--out` directory or under the `--out` GCS prefix:
 - `graph.json`: nodes, edges and matching metadata;
 - `edges.csv`: tabular export of cross-project links;
 - `graph.graphml`: export for visualization tools;
-- `report.html`: static, self-contained summary (no script). It starts with the counters (issue counters are colored by severity: to fix, to review) and a section navigation showing the number of entries per section; each section starts with a one-sentence explanation, and a glossary defines the link vocabulary (`exact`, `configured`, `candidate`, `confirmed`, `pending`);
+- `report.html`: static, self-contained summary (no script). It starts with the counters (issue counters are colored by severity: to fix, to review) and a section navigation showing the number of entries per section; each section starts with a one-sentence explanation, and a glossary defines the link vocabulary (`exact`, `configured`, `candidate`, `confirmed`, `pending`). A section with more than 20 entries is folded (native `<details>`, no script): its title, explanation and count stay visible and a click opens it; shorter sections are open;
 - `graph_view.html`: self-contained interactive view of cross-project links, with a dataset-level Table/Graph view and a model lineage view (see below);
 - `report.json`: parsing errors, unresolved sources, collisions, candidates, project and node cycles, and a **project-level view** (producer projects and consumer projects of each project).
 
