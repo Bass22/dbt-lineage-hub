@@ -338,3 +338,18 @@ def test_graph_view_shows_the_lineage_as_a_graph_or_a_table(tmp_path: Path) -> N
     assert "function renderOverviewTable() {" in html
     # the display is kept in the URL
     assert 'if (disp === "table") hash += "&display=table";' in html
+
+
+def test_graph_view_search_shows_the_path_of_the_focus(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # T106: out of editing, the search field shows project > dataset > box; a part zooms out to it
+    assert '<div id="crumbs" class="off"></div>' in html
+    assert "function pathOf(level, key) {" in html
+    assert "#mqwrap.editing #crumbs{display:none}" in html
+    assert "if (b) zoomTo(b.dataset.zl);" in html
+    assert "renderCrumbs();" in html
