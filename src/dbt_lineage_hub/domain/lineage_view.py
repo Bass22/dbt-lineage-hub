@@ -224,19 +224,24 @@ def external_merge_map(nodes: Iterable[ViewNode]) -> dict[NodeId, NodeId]:
     return merged
 
 
+def dataset_builders(nodes: Iterable[Node]) -> dict[str, frozenset[ProjectId]]:
+    """Dataset -> the projects that build tables in it (physical producers)."""
+    builders: dict[str, set[ProjectId]] = {}
+    for node in nodes:
+        if node.relation is not None and node.is_physical_producer:
+            builders.setdefault(node.relation.dataset, set()).add(node.id.project)
+    return {dataset: frozenset(projects) for dataset, projects in sorted(builders.items())}
+
+
 def dataset_projects(nodes: Iterable[Node]) -> dict[str, ProjectId]:
     """Dataset -> the only project that builds tables in it (physical producers).
 
     The sources of other projects that read such a dataset are drawn in that project's box. A
     dataset built by several projects, or by none (external), has no entry.
     """
-    builders: dict[str, set[ProjectId]] = {}
-    for node in nodes:
-        if node.relation is not None and node.is_physical_producer:
-            builders.setdefault(node.relation.dataset, set()).add(node.id.project)
     return {
         dataset: next(iter(projects))
-        for dataset, projects in sorted(builders.items())
+        for dataset, projects in dataset_builders(nodes).items()
         if len(projects) == 1
     }
 
