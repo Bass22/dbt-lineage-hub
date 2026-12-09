@@ -130,6 +130,11 @@ svg.drag{cursor:grabbing}
 .node text,.lnode text{font-size:12px;fill:var(--text);pointer-events:none}
 .lnode .sub{font-size:10px;fill:var(--muted)}
 .lnode .pj{font-weight:600}
+.lnode text.strong{font-weight:600}
+.drill{cursor:pointer}
+.drill rect{fill:var(--text);transition:fill .15s}
+.drill:hover rect{fill:var(--accent)}
+.lnode .drill text{font-size:9.5px;font-weight:600;fill:#fff;text-anchor:middle}
 .half{fill:none;stroke-width:2.6}
 .seg{stroke-linecap:round}
 .duo .box{stroke:none!important}
@@ -178,13 +183,14 @@ svg.drag{cursor:grabbing}
 <div class="row">
 <a id="home" class="brand" href="#view=lineage" title="Start screen"><strong>dbt lineage</strong> <span>cross-project</span></a>
 <span class="seg" role="radiogroup" aria-label="View">
-<label><input type="radio" name="view" value="lineage" checked><span>Model lineage</span></label>
+<label><input type="radio" name="view" value="lineage" checked><span>Lineage</span></label>
 <label><input type="radio" name="view" value="table"><span>Table</span></label>
 <label><input type="radio" name="view" value="graph"><span>Graph</span></label>
 </span>
 <input id="q" type="search" placeholder="Filter by project, dataset, table or model" aria-label="Filter">
 <select id="level" class="off" title="Graph level" aria-label="Graph level"><option value="project" selected>Level: project</option><option value="dataset">Level: dataset (all dependencies)</option></select>
 <span id="lctl" class="off">
+<span id="lvlsw" class="seg" role="radiogroup" aria-label="Level"><label><input type="radio" name="lvl" value="project"><span>Projects</span></label><label><input type="radio" name="lvl" value="dataset"><span>Datasets</span></label><label><input type="radio" name="lvl" value="model" checked><span>Models</span></label></span>
 <span id="mqwrap"><input id="mq" type="search" placeholder="Search a model, source, table or project" aria-label="Model" role="combobox" aria-expanded="false" aria-controls="msug" aria-autocomplete="list" autocomplete="off"><ul id="msug" class="pop off" role="listbox" aria-label="Matching nodes"></ul></span>
 <select id="dir" aria-label="Direction"><option value="both">Upstream + downstream</option><option value="up">Upstream</option><option value="down">Downstream</option></select>
 <select id="depth" aria-label="Depth"><option value="">Depth: auto</option><option value="all">Depth: unlimited</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
@@ -661,18 +667,18 @@ N.forEach(n => nameCount.set(n.n, (nameCount.get(n.n) || 0) + 1));
 // the project is named only when the same name exists elsewhere
 const nodeLabel = i => nameCount.get(N[i].n) > 1 ? `${N[i].n} (${sharedExt(R(i)) ? "external" : N[i].p})` : N[i].n;
 const mqEl = document.getElementById("mq"), dirEl = document.getElementById("dir"), depthEl = document.getElementById("depth");
-let lin = null, pushNext = false;
+let pushNext = false;
 // boxes whose next level is shown past the depth (reset with the model); the box kept in place after a click
 let opened = new Set(), keepAt = null;
-// automatic depth: the whole lineage up to AUTO_MAX boxes, otherwise the most levels within it (at least 1)
+// automatic depth: the whole lineage up to AUTO_MAX boxes, otherwise the most levels within it (at least `least`)
 const AUTO_MAX = 60;
-function autoDepth(...walks) {
-  const perLevel = [];
-  for (const w of walks) for (const k of w.values()) perLevel[k] = (perLevel[k] || 0) + 1;
-  let total = -1;  // the focus is in both walks
-  for (let k = 0; k < perLevel.length; k++) {
-    total += perLevel[k] || 0;
-    if (total > AUTO_MAX) return Math.max(1, k - 1);
+function autoDepth(least, ...walks) {
+  const perLevel = [], seen = new Set();
+  for (const w of walks) for (const [k, l] of w) if (!seen.has(k)) { seen.add(k); perLevel[l] = (perLevel[l] || 0) + 1; }
+  let total = 0;
+  for (let l = 0; l < perLevel.length; l++) {
+    total += perLevel[l] || 0;
+    if (total > AUTO_MAX) return Math.max(least, l - 1);
   }
   return null;
 }
@@ -747,16 +753,6 @@ function lineageAdjacency() {
   }
   return adjacency = {up: lup, down: ldown};
 }
-// mirrors traverse(..., merged=LineageView.merged, opened=...) in domain/lineage_view.py: keep both in sync
-function lineageWalk(start, adj, limit, open) {
-  const dist = new Map([[start, 0]]), q = [start];
-  for (let h = 0; h < q.length; h++) {
-    const c = q[h], d = dist.get(c);
-    if (limit !== null && d >= limit && !open.has(c)) continue;
-    for (const n of adj[c]) if (!dist.has(n)) { dist.set(n, d + 1); q.push(n); }
-  }
-  return dist;
-}
 // projects reading a box, shown as bands: those of the sources merged into a producer's box or, for an
 // external table, of all its sources (none when they all belong to one project); hidden projects left out
 const readersOf = i => {
@@ -785,111 +781,246 @@ function frontier(g, left, bands, rx) {
     "stroke-dasharray": `${Math.max(piece - 2.6, 0.1)} ${total}`, "stroke-dashoffset": -(k * (piece + gap) + (gap ? 1.3 : 0))}, g));
   if (bands.length > MAXREADERS) el("text", {class: "more", x: W - r + 6, y: 15}, g).textContent = `+${bands.length - MAXREADERS}`;
 }
+// ---- one lineage at three levels: projects, datasets, models ----
+const lvlswEl = document.getElementById("lvlsw");
+const LEVEL_ORDER = ["project", "dataset", "model"];
+// the focus: a level and its keys (box indexes for models, "owner|database.schema" for datasets, names for
+// projects); `in` is the box drilled into when the keys are its content; null when nothing is focused
+let lvl = "model", foc = null;
+// a node's dataset box (the T93 rule: a dataset built by a single project is that project's)
+const dsOf = i => `${(N[i].d && datasetProject.get(N[i].d)) || N[i].p}|${N[i].d || "(unknown)"}`;
+const ownerOf = k => k.slice(0, k.indexOf("|")), datasetName = k => k.slice(k.indexOf("|") + 1);
+const addTo = (m, k, v) => (m.get(k) || m.set(k, new Set()).get(k)).add(v);
+// the dataset and project levels: their boxes, their links (with the tables they carry) and their content
+const dsUp = new Map(), dsDown = new Map(), dsEdge = new Map(), dsMembers = new Map();
+const projUp = new Map(), projDown = new Map(), projEdge = new Map();
+N.forEach((n, i) => addTo(dsMembers, dsOf(i), R(i)));
+for (const e of E) {
+  const a = dsOf(e[0]), b = dsOf(e[1]);
+  if (a !== b) {
+    addTo(dsDown, a, b); addTo(dsUp, b, a);
+    const id = `${a}>${b}`, o = dsEdge.get(id) || dsEdge.set(id, {u: a, v: b, tables: new Set(), cross: ownerOf(a) !== ownerOf(b), pending: false}).get(id);
+    o.tables.add(R(e[0])); o.pending = o.pending || e[4] === "pending";
+  }
+  const p = N[e[0]].p, q = N[e[1]].p;
+  if (e[2] === "match" && p !== q) {
+    addTo(projDown, p, q); addTo(projUp, q, p);
+    const id = `${p}>${q}`, o = projEdge.get(id) || projEdge.set(id, {u: p, v: q, tables: new Set(), cross: true, pending: false}).get(id);
+    o.tables.add(R(e[0])); o.pending = o.pending || e[4] === "pending";
+  }
+}
+const projModels = tally(N.filter(n => n.t === "model").map(n => n.p)), projDatasets = tally([...dsMembers.keys()].map(ownerOf));
+const plural = (n, word) => `${n.toLocaleString("en")} ${word}${n === 1 ? "" : "s"}`;
+const cut = (s, m) => s.length > m ? s.slice(0, m - 1) + "…" : s;
+// a dataset's name: its schema, with the database when it is not the project's own (T93)
+const datasetLabel = k => {
+  const ds = datasetName(k), db = ds.split(".")[0];
+  return db === dbOf.get(ownerOf(k)) ? ds.slice(db.length + 1) : ds;
+};
+// a project or dataset box: a name and a second line
+function plainBox(g, c, rx, line1, line2, title) {
+  el("rect", {class: "bg", width: LNW, height: LNH, rx}, g);
+  el("rect", {class: "box", width: LNW, height: LNH, rx, fill: c, stroke: c}, g);
+  el("text", {x: 10, y: 17, class: "strong"}, g).textContent = cut(line1, 32);
+  el("text", {x: 10, y: 33, class: "sub"}, g).textContent = cut(line2, 44);
+  el("title", {}, g).textContent = title;
+}
+// a model, seed, snapshot or source box (T87 shapes, frontier boxes, T98 external tables)
+function drawModelBox(g, i) {
+  const n = N[i], shared = sharedExt(i), c = boxColor(i), bands = mergedReaders(i), sources = shared ? members[i] : members[i].slice(1);
+  if (n.x) g.classList.add("ext");
+  if (bands.length) g.classList.add("duo");
+  // the shape tells the type (the fill is the project): source = pill, seed = square corners, model and snapshot = rounded
+  const rx = n.t === "source" ? LNH / 2 : n.t === "seed" ? 0 : 6, tx = n.t === "source" ? 16 : 9;
+  if (bands.length) {
+    const d = boxPath(LNW, LNH, rx, LNH / 2);
+    el("path", {class: "bg", d}, g);
+    el("path", {class: "box", d, fill: c, stroke: c}, g);
+    frontier(g, c, bands, rx);
+  } else {
+    el("rect", {class: "bg", width: LNW, height: LNH, rx}, g);
+    el("rect", {class: "box", width: LNW, height: LNH, rx, fill: c, stroke: c}, g);
+  }
+  el("text", {x: tx, y: 17}, g).textContent = (n.t === "snapshot" ? "◷ " : "") + cut(n.n, 34) + (n.x ? "  ⚠ external" : n.o !== null ? "  ↺ same project" : "");
+  // project (in its color) and schema, or the dataset of an external table read by several projects;
+  // the full relation, with the database, is on hover
+  const sub = el("text", {x: tx, y: 33, class: "sub"}, g), schema = schemaOf(n);
+  if (shared) sub.textContent = cut(n.d || "", 44);
+  else {
+    el("tspan", {class: "pj", style: `fill:${darker(n.p)}`}, sub).textContent = cut(n.p, 30);
+    if (schema) sub.appendChild(document.createTextNode(cut(` · ${schema}`, Math.max(8, 44 - Math.min(n.p.length, 30)))));
+  }
+  // short hover text: what, where, and the one fact that matters for this node
+  const readBy = bands.map(bp => { const k = sources.filter(m => N[m].p === bp).length; return k > 1 ? `${bp} (${k} sources)` : bp; });
+  const notes = [n.x ? (shared ? "external table: no producer in the hub" : "external source: no producer found") : "", n.o !== null ? `produced in this project by ${N[n.o].n}, not linked` : "", readBy.length ? "read by " + readBy.join(", ") : ""].filter(Boolean);
+  el("title", {}, g).textContent = [shared ? `${n.n} · external table` : `${n.n} · ${n.t} · ${n.p}`, n.r || "no relation", ...notes].join("\\n");
+}
+// what each level shows: neighbours, boxes, links, and the content of a box one level down
+const LEVELS = {
+  project: {
+    up: k => projUp.get(k) || [], down: k => projDown.get(k) || [],
+    name: k => k, shown: k => !hidden.has(k), projectsOf: k => [k], unit: "project", childUnit: "dataset",
+    label: k => k, children: k => [...dsMembers.keys()].filter(d => ownerOf(d) === k).sort(),
+    edges: () => projEdge.values(),
+    draw(g, k) {
+      const models = plural(projModels.get(k) || 0, "model"), datasets = plural(projDatasets.get(k) || 0, "dataset");
+      plainBox(g, color(k), 10, k, `${models} · ${datasets}`, `${k} · project\\n${models}, ${datasets}`);
+    },
+  },
+  dataset: {
+    up: k => dsUp.get(k) || [], down: k => dsDown.get(k) || [],
+    name: datasetName, shown: k => !hidden.has(ownerOf(k)), projectsOf: k => [ownerOf(k)], unit: "dataset", childUnit: "table",
+    label: k => `${ownerOf(k)} · ${datasetLabel(k)}`, children: k => [...(dsMembers.get(k) || [])],
+    edges: () => dsEdge.values(),
+    draw(g, k) {
+      const tables = plural((dsMembers.get(k) || new Set()).size, "table");
+      plainBox(g, color(ownerOf(k)), 3, datasetLabel(k), `${ownerOf(k)} · ${tables}`, `${datasetName(k)} · dataset of ${ownerOf(k)}\\n${tables}`);
+    },
+  },
+  model: {
+    up: k => lineageAdjacency().up[k], down: k => lineageAdjacency().down[k],
+    name: i => N[i].n, shown: i => (!sharedExt(i) && !hidden.has(N[i].p)) || mergedReaders(i).length > 0,
+    projectsOf: i => sharedExt(i) ? mergedReaders(i) : [N[i].p, ...mergedReaders(i)], unit: "node", childUnit: null,
+    label: i => nodeLabel(i), children: null, edges: null, draw: drawModelBox,
+  },
+};
+const parentOf = (level, k) => level === "model" ? dsOf(k) : ownerOf(k);
+// keys at a lower level: the content of each key, one level after the other
+function descend(level, keys, target) {
+  while (level !== target) {
+    keys = [...new Set(keys.flatMap(k => LEVELS[level].children(k)))];
+    level = LEVEL_ORDER[LEVEL_ORDER.indexOf(level) + 1];
+  }
+  return keys;
+}
+// breadth-first distances from the focused boxes; past `limit`, only the opened boxes show their next level
+// (for one box, mirrors traverse(..., merged=LineageView.merged, opened=...) in domain/lineage_view.py: keep both in sync)
+function walkFrom(starts, next, limit, open) {
+  const dist = new Map(starts.map(s => [s, 0])), q = [...starts];
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h], d = dist.get(c);
+    if (limit !== null && d >= limit && !open.has(c)) continue;
+    for (const n of next(c)) if (!dist.has(n)) { dist.set(n, d + 1); q.push(n); }
+  }
+  return dist;
+}
+// columns by distance (upstream on the left), each sorted by project then name
+function place(column, L) {
+  const levels = [...new Set(column.values())].sort((a, b) => a - b), cols = new Map(), pos = new Map();
+  for (const [k, l] of column) (cols.get(l) || cols.set(l, []).get(l)).push(k);
+  for (const [l, ks] of cols) {
+    ks.sort((a, b) => L.projectsOf(a)[0].localeCompare(L.projectsOf(b)[0]) || L.name(a).localeCompare(L.name(b)) || String(a).localeCompare(String(b)))
+      .forEach((k, r) => pos.set(k, [(l - levels[0]) * COLW, r * LROW]));
+  }
+  return pos;
+}
+// the links between the boxes shown: dbt and match edges for models, summed links for datasets and projects
+function drawEdges(eg, L, pos) {
+  const drawn = new Set();
+  let links = 0;
+  const line = (u, v, cls, width, title) => {
+    const id = `${u}>${v}>${cls}`;
+    if (u === v || !pos.has(u) || !pos.has(v) || drawn.has(id)) return;
+    drawn.add(id);
+    const [x1, y1] = pos.get(u), [x2, y2] = pos.get(v), mx = (x1 + LNW + x2) / 2;
+    const p = el("path", {class: `ledge ${cls}`, d: `M${x1 + LNW},${y1 + LNH / 2} C${mx},${y1 + LNH / 2} ${mx},${y2 + LNH / 2} ${x2},${y2 + LNH / 2}`}, eg);
+    if (width) p.style.strokeWidth = width;
+    el("title", {}, p).textContent = title;
+    p._k = [u, v];
+    links++;
+  };
+  if (L === LEVELS.model) {
+    for (const e of E) line(R(e[0]), R(e[1]), edgeClass(e), 0, e[2] === "declared" ? `dbt dependency: ${N[e[0]].n} → ${N[e[1]].n}` : `match ${e[3]} / ${e[4]}${e[5] ? ": " + e[5] : ""}\\n${N[e[0]].n} → ${N[e[1]].n}`);
+  } else {
+    // width by the number of tables; green across projects, grey inside one, dashed when pending
+    for (const o of L.edges()) {
+      const n = o.tables.size, cls = o.pending ? "e-pending" : o.cross ? "e-exact" : "e-declared";
+      line(o.u, o.v, cls, 1.5 + Math.log2(Math.max(1, n)) * 1.2, `${L.label(o.u)} → ${L.label(o.v)}: ${plural(n, "table")}`);
+    }
+  }
+  return links;
+}
+// hovering a box keeps it, its direct links and the boxes at their other end
+function hoverDim(g, k, eg, els) {
+  g.addEventListener("mouseenter", () => {
+    const near = new Set([k]);
+    for (const p of eg.childNodes) {
+      const on = p._k.includes(k);
+      p.classList.toggle("dim", !on);
+      if (on) p._k.forEach(o => near.add(o));
+    }
+    els.forEach((o, key) => o.classList.toggle("dim", !near.has(key)));
+  });
+  g.addEventListener("mouseleave", clearDim);
+}
 function renderLineage() {
   vp.textContent = "";
-  mqEl.value = lin === null ? mqEl.value : nodeLabel(lin);
   hint("");
-  if (lin === null) {
+  lvlswEl.querySelector(`input[value="${lvl}"]`).checked = true;
+  if (foc === null) {
     statsEl.textContent = "";
     lineageProjects = new Map();
     return;
   }
-  const focus = R(lin), adj = lineageAdjacency(), d = dirEl.value, none = new Set(), alone = new Map([[focus, 0]]);
-  const upAll = d === "down" ? alone : lineageWalk(focus, adj.up, null, none);
-  const downAll = d === "up" ? alone : lineageWalk(focus, adj.down, null, none);
-  const limit = depthEl.value === "all" ? null : depthEl.value === "" ? autoDepth(upAll, downAll) : +depthEl.value;
+  mqEl.value = foc.label;
+  const L = LEVELS[lvl], d = dirEl.value, none = new Set(), starts = foc.keys, isStart = new Set(starts);
+  const alone = new Map(starts.map(s => [s, 0]));
+  const upAll = d === "down" ? alone : walkFrom(starts, L.up, null, none);
+  const downAll = d === "up" ? alone : walkFrom(starts, L.down, null, none);
+  const limit = depthEl.value === "all" ? null : depthEl.value === "" ? autoDepth(starts.length > 1 ? 0 : 1, upAll, downAll) : +depthEl.value;
   depthEl.options[0].textContent = depthEl.value === "" ? `Depth: auto (${limit === null ? "all" : limit})` : "Depth: auto";
-  const upD = limit === null ? upAll : d === "down" ? alone : lineageWalk(focus, adj.up, limit, opened);
-  const downD = limit === null ? downAll : d === "up" ? alone : lineageWalk(focus, adj.down, limit, opened);
+  const upD = limit === null ? upAll : d === "down" ? alone : walkFrom(starts, L.up, limit, opened);
+  const downD = limit === null ? downAll : d === "up" ? alone : walkFrom(starts, L.down, limit, opened);
   const total = new Set([...upAll.keys(), ...downAll.keys()]).size;
   const column = new Map();
-  for (const [i, k] of upD) column.set(i, -k);
-  for (const [i, k] of downD) if (!column.has(i) || k <= -column.get(i)) column.set(i, k);
-  const shown = i => (!sharedExt(i) && !hidden.has(N[i].p)) || mergedReaders(i).length > 0;
-  for (const i of [...column.keys()]) if (i !== focus && !shown(i)) column.delete(i);
-  const cols = new Map();
-  for (const [i, l] of column) (cols.get(l) || cols.set(l, []).get(l)).push(i);
-  const lv = [...cols.keys()].sort((a, b) => a - b), pos = new Map();
-  for (const l of lv) {
-    cols.get(l).sort((a, b) => N[a].p.localeCompare(N[b].p) || N[a].n.localeCompare(N[b].n) || N[a].id.localeCompare(N[b].id))
-      .forEach((i, r) => pos.set(i, [(l - lv[0]) * COLW, r * LROW]));
-  }
-  lineageProjects = tally([...pos.keys()].flatMap(i => sharedExt(i) ? mergedReaders(i) : [N[i].p, ...mergedReaders(i)]));
-  const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map(), drawn = new Set();
-  let links = 0, merged = 0;
-  for (const e of E) {
-    const u = R(e[0]), v = R(e[1]);
-    if (u === v || !pos.has(u) || !pos.has(v)) continue;
-    const key = `${u}>${v}>${edgeClass(e)}`;
-    if (drawn.has(key)) continue;
-    drawn.add(key);
-    const [x1, y1] = pos.get(u), [x2, y2] = pos.get(v), mx = (x1 + LNW + x2) / 2;
-    const p = el("path", {class: `ledge ${edgeClass(e)}`, d: `M${x1 + LNW},${y1 + LNH / 2} C${mx},${y1 + LNH / 2} ${mx},${y2 + LNH / 2} ${x2},${y2 + LNH / 2}`}, eg);
-    el("title", {}, p).textContent = e[2] === "declared" ? `dbt dependency: ${N[e[0]].n} → ${N[e[1]].n}`
-      : `match ${e[3]} / ${e[4]}${e[5] ? ": " + e[5] : ""}\\n${N[e[0]].n} → ${N[e[1]].n}`;
-    p._k = [u, v];
-    links++;
-  }
-  for (const [i, [x, y]] of pos) {
-    const n = N[i], shared = sharedExt(i), c = boxColor(i), bands = mergedReaders(i), sources = shared ? members[i] : members[i].slice(1);
-    if (sources.length) merged++;
-    const g = el("g", {class: "lnode" + (i === focus ? " focus" : "") + (n.x ? " ext" : "") + (bands.length ? " duo" : ""), transform: `translate(${x},${y})`}, ng);
-    // the shape tells the type (the fill is the project): source = pill, seed = square corners, model and snapshot = rounded
-    const rx = n.t === "source" ? LNH / 2 : n.t === "seed" ? 0 : 6, tx = n.t === "source" ? 16 : 9;
-    if (bands.length) {
-      const d = boxPath(LNW, LNH, rx, LNH / 2);
-      el("path", {class: "bg", d}, g);
-      el("path", {class: "box", d, fill: c, stroke: c}, g);
-    } else {
-      el("rect", {class: "bg", width: LNW, height: LNH, rx}, g);
-      el("rect", {class: "box", width: LNW, height: LNH, rx, fill: c, stroke: c}, g);
-    }
-    if (bands.length) frontier(g, c, bands, rx);
-    const cut = (s, m) => s.length > m ? s.slice(0, m - 1) + "…" : s;
-    el("text", {x: tx, y: 17}, g).textContent = (n.t === "snapshot" ? "◷ " : "") + cut(n.n, 34) + (n.x ? "  ⚠ external" : n.o !== null ? "  ↺ same project" : "");
-    // project (in its color) and schema, or the dataset of an external table read by several projects;
-    // the full relation, with the database, is on hover
-    const sub = el("text", {x: tx, y: 33, class: "sub"}, g), schema = schemaOf(n);
-    if (shared) sub.textContent = cut(n.d || "", 44);
-    else {
-      el("tspan", {class: "pj", style: `fill:${darker(n.p)}`}, sub).textContent = cut(n.p, 30);
-      if (schema) sub.appendChild(document.createTextNode(cut(` · ${schema}`, Math.max(8, 44 - Math.min(n.p.length, 30)))));
-    }
-    // short hover text: what, where, and the one fact that matters for this node
-    const readBy = bands.map(bp => { const k = sources.filter(m => N[m].p === bp).length; return k > 1 ? `${bp} (${k} sources)` : bp; });
-    const notes = [n.x ? (shared ? "external table: no producer in the hub" : "external source: no producer found") : "", n.o !== null ? `produced in this project by ${N[n.o].n}, not linked` : "", readBy.length ? "read by " + readBy.join(", ") : ""].filter(Boolean);
-    el("title", {}, g).textContent = [shared ? `${n.n} · external table` : `${n.n} · ${n.t} · ${n.p}`, n.r || "no relation", ...notes].join("\\n");
-    g.addEventListener("mouseenter", () => {
-      // keep the hovered node, its direct links and the nodes at their other end
-      const near = new Set([i]);
-      for (const p of eg.childNodes) {
-        const on = p._k.includes(i);
-        p.classList.toggle("dim", !on);
-        if (on) p._k.forEach(k => near.add(k));
+  for (const [k, l] of upD) column.set(k, -l);
+  for (const [k, l] of downD) if (!column.has(k) || l <= -column.get(k)) column.set(k, l);
+  for (const k of [...column.keys()]) if (!isStart.has(k) && !L.shown(k)) column.delete(k);
+  const pos = place(column, L);
+  lineageProjects = tally([...pos.keys()].flatMap(L.projectsOf));
+  const eg = el("g", {}, vp), ng = el("g", {}, vp), els = new Map();
+  const links = drawEdges(eg, L, pos);
+  let merged = 0;
+  for (const [k, [x, y]] of pos) {
+    const g = el("g", {class: "lnode" + (isStart.has(k) ? " focus" : ""), transform: `translate(${x},${y})`}, ng);
+    if (L === LEVELS.model && members[k].length > 1) merged++;
+    L.draw(g, k);
+    // a click centers the box; the focused box opens its content one level down (its pill, or a double click)
+    const single = isStart.has(k) && starts.length === 1;
+    g.addEventListener("click", () => { if (!moved && !single) focusOn(lvl, [k]); });
+    if (single && L.children) {
+      const n = L.children(k).length;
+      if (n) {
+        g.addEventListener("dblclick", () => drill(k));
+        const label = `${plural(n, L.childUnit)} \\u203A`, w = 16 + 6 * label.length;
+        const b = el("g", {class: "drill", transform: `translate(${LNW - w},${LNH + 1})`}, g);
+        el("rect", {width: w, height: 14, rx: 7}, b);
+        el("text", {x: w / 2, y: 10.5}, b).textContent = label;
+        el("title", {}, b).textContent = `Open the ${L.childUnit}s of ${L.label(k)}`;
+        b.addEventListener("click", e => { e.stopPropagation(); if (!moved) drill(k); });
       }
-      els.forEach((o, k) => o.classList.toggle("dim", !near.has(k)));
-    });
-    g.addEventListener("mouseleave", clearDim);
-    g.addEventListener("click", () => { if (!moved) openLineage(i); });
+    }
     // hidden neighbours on the outer side: "+k", a click shows the next level of that branch only
-    const level = column.get(i), sides = level < 0 ? [-1] : level > 0 ? [1] : [d === "down" ? 0 : -1, d === "up" ? 0 : 1];
+    const level = column.get(k), sides = level < 0 ? [-1] : level > 0 ? [1] : [d === "down" ? 0 : -1, d === "up" ? 0 : 1];
     for (const side of sides.filter(Boolean)) {
-      const k = [...(side < 0 ? adj.up : adj.down)[i]].filter(n => !pos.has(n) && shown(n)).length;
-      if (!k) continue;
-      const w = 16 + 7 * String(k).length, b = el("g", {class: "expand", transform: `translate(${side < 0 ? -w / 2 - 6 : LNW + w / 2 + 6},${LNH / 2})`}, g);
+      const more = [...(side < 0 ? L.up(k) : L.down(k))].filter(n => !column.has(n) && L.shown(n)).length;
+      if (!more) continue;
+      const w = 16 + 7 * String(more).length, b = el("g", {class: "expand", transform: `translate(${side < 0 ? -w / 2 - 6 : LNW + w / 2 + 6},${LNH / 2})`}, g);
       el("rect", {x: -w / 2, y: -9, width: w, height: 18, rx: 9}, b);
-      el("text", {y: 3.5}, b).textContent = `+${k}`;
-      el("title", {}, b).textContent = `${k} more ${side < 0 ? "upstream" : "downstream"}: show the next level`;
+      el("text", {y: 3.5}, b).textContent = `+${more}`;
+      el("title", {}, b).textContent = `${more} more ${side < 0 ? "upstream" : "downstream"}: show the next level`;
       b.addEventListener("click", e => {
         e.stopPropagation();
         if (moved) return;
-        opened.add(i); keepAt = [i, x, y, side];
+        opened.add(k); keepAt = [k, x, y, side];
         show();
       });
     }
-    els.set(i, g);
+    hoverDim(g, k, eg, els);
+    els.set(k, g);
   }
-  statsEl.textContent = (pos.size < total ? `${pos.size} of ${total} nodes` : `${pos.size} nodes`) + `, ${links} links` + (merged ? `, ${merged} merged` : "");
+  const unit = total === 1 ? L.unit : L.unit + "s";
+  statsEl.textContent = (pos.size < total ? `${pos.size} of ${total} ${unit}` : `${pos.size} ${unit}`) + `, ${plural(links, "link")}` + (merged ? `, ${merged} merged` : "");
   vp.classList.remove("anim");
   if (keepAt && pos.has(keepAt[0])) {
     // an opened branch keeps the clicked box where it was on screen, then pans just enough to show the new level
@@ -899,15 +1030,75 @@ function renderLineage() {
     if (left < 44) view.x += 44 - left; else if (right > width - 44) view.x -= right - width + 44;
     apply();
   } else {
-    // readable zoom around the focused node rather than a tiny overview; "Fit" shows everything
-    const [fx, fy] = pos.get(focus);
+    // readable zoom around the focus rather than a tiny overview; "Fit" shows everything
+    const [fx, fy] = pos.get(starts[0]);
     fitView(maxZoom(), 0.85, [fx + LNW / 2, fy + LNH / 2]);
   }
   keepAt = null;
 }
-function openLineage(i) {
-  lin = i; mode = "lineage"; opened = new Set(); pushNext = true; show();
+// the focus left at each level when zooming out, to come back to it when zooming in again
+let trail = {};
+// a project's entry point at the model level: its table read by the most projects, else its most used model
+function bestModel(p) {
+  let best = null, score = -1;
+  for (const i of boxIds) {
+    if (N[i].p !== p || N[i].t === "source") continue;
+    const s = confirmedReaders(i).length * 1e6 + lineageAdjacency().down[i].size;
+    if (s > score) { score = s; best = i; }
+  }
+  return best;
 }
+function focusOn(level, keys, within, keepTrail) {
+  if (!keepTrail) trail = {};
+  lvl = level; mode = "lineage"; opened = new Set(); pushNext = true;
+  foc = {keys, in: within && within.key, inLevel: within && within.level,
+    label: within ? `${within.label} · ${plural(keys.length, LEVELS[level].unit)}` : LEVELS[level].label(keys[0])};
+  show();
+}
+function openLineage(i) { focusOn("model", [R(i)]); }
+// the content of a box, one level down
+function drill(k) {
+  const L = LEVELS[lvl], next = LEVEL_ORDER[LEVEL_ORDER.indexOf(lvl) + 1];
+  if (next) focusOn(next, L.children(k), {key: k, level: lvl, label: L.label(k)});
+}
+const within = () => foc.keys.length === 1 ? {key: foc.keys[0], level: lvl, label: LEVELS[lvl].label(foc.keys[0])}
+  : foc.in !== undefined ? {key: foc.in, level: foc.inLevel, label: LEVELS[foc.inLevel].label(foc.in)} : undefined;
+// zoom to a level, keeping the place: out to the boxes holding the focus, in to where we came from
+function zoomTo(target) {
+  if (foc === null) return;
+  const from = LEVEL_ORDER.indexOf(lvl), to = LEVEL_ORDER.indexOf(target);
+  if (to < from) {
+    const kept = {...trail};
+    let keys = foc.keys, level = lvl, left = foc;
+    while (level !== target) {
+      kept[level] = left;
+      keys = [...new Set(keys.map(k => parentOf(level, k)))];
+      level = LEVEL_ORDER[LEVEL_ORDER.indexOf(level) - 1];
+      left = {keys, label: LEVELS[level].label(keys[0])};
+    }
+    const holder = keys.length > 1 && foc.in !== undefined && LEVEL_ORDER.indexOf(foc.inLevel) < to ? {key: foc.in, level: foc.inLevel, label: LEVELS[foc.inLevel].label(foc.in)} : undefined;
+    focusOn(target, keys, holder, true);
+    trail = kept;
+  } else if (to > from) {
+    const back = trail[target], inFocus = new Set(foc.keys);
+    const up = k => { let level = target; while (level !== lvl) { k = parentOf(level, k); level = LEVEL_ORDER[LEVEL_ORDER.indexOf(level) - 1]; } return k; };
+    if (back && back.keys.every(k => inFocus.has(up(k)))) {
+      const kept = {...trail};
+      lvl = target; foc = back; opened = new Set(); pushNext = true; show();
+      trail = kept;
+      return;
+    }
+    // into models from a whole project (the project, or all its datasets): its entry point rather than all its models
+    const whole = lvl === "project" && foc.keys.length === 1 ? foc.keys[0] : foc.inLevel === "project" ? foc.in : null;
+    if (target === "model" && whole !== null) {
+      const i = bestModel(whole);
+      if (i !== null) { focusOn("model", [R(i)]); return; }
+    }
+    const keys = descend(lvl, foc.keys, target);
+    if (keys.length) focusOn(target, keys, within()); else renderLineage();
+  }
+}
+lvlswEl.addEventListener("change", e => zoomTo(e.target.value));
 
 // ---- start screen (Model lineage with no model selected) ----
 const welcomeEl = document.getElementById("welcome"), wsearchEl = document.getElementById("wsearch"), lctlEl = document.getElementById("lctl");
@@ -929,7 +1120,7 @@ function placeSearch(home) {
   const target = home ? wsearchEl : lctlEl, wrap = document.getElementById("mqwrap");
   if (wrap.parentNode === target) return;
   const focused = document.activeElement === mqEl;
-  if (home) target.appendChild(wrap); else target.prepend(wrap);
+  if (home) target.appendChild(wrap); else target.insertBefore(wrap, lvlswEl.nextSibling);
   if (focused) mqEl.focus({preventScroll: true});
 }
 
@@ -940,7 +1131,8 @@ function show() {
   levelEl.value = level;
   levelEl.classList.toggle("off", !isGraph);
   consDepthEl.classList.toggle("off", isLin || isGraph && level === "dataset");
-  const home = isLin && lin === null;
+  const home = isLin && foc === null;
+  lvlswEl.classList.toggle("off", home);
   tableEl.classList.toggle("off", !isTable);
   welcomeEl.classList.toggle("off", !home);
   row2El.classList.toggle("off", home);
@@ -951,14 +1143,19 @@ function show() {
   zoomEl.classList.toggle("off", isTable || home);
   qEl.classList.toggle("off", isLin);
   lctlEl.classList.toggle("off", !isLin);
-  elegendEl.classList.toggle("off", !isLin || home);
+  // the line and shape legend is about models
+  elegendEl.classList.toggle("off", !isLin || home || lvl !== "model");
   if (isTable) renderTable(); else if (isLin) renderLineage(); else renderGraph();
   focusEl.classList.toggle("off", isLin || focusKey === null);
   if (!isLin && focusKey !== null) focusEl.textContent = `Focus: ${labelOf(focusKey)} ✕`;
   renderLegend();
   let hash = "#view=" + mode;
   if (isLin) {
-    if (lin !== null) hash += "&focus=" + encodeURIComponent(N[lin].id);
+    if (foc !== null) {
+      if (lvl !== "model") hash += "&level=" + lvl;
+      if (foc.in !== undefined) hash += "&in=" + encodeURIComponent(`${foc.inLevel}:${foc.in}`);
+      else hash += "&focus=" + encodeURIComponent(lvl === "model" ? N[foc.keys[0]].id : foc.keys[0]);
+    }
     if (dirEl.value !== "both") hash += "&dir=" + dirEl.value;
     if (depthEl.value !== "") hash += "&depth=" + depthEl.value;
   } else {
@@ -976,7 +1173,7 @@ focusEl.addEventListener("click", () => { focusKey = null; pushNext = true; show
 // the title goes back to the start screen
 document.getElementById("home").addEventListener("click", e => {
   e.preventDefault();
-  lin = null; mode = "lineage"; mqEl.value = ""; opened = new Set(); closeSugg(); pushNext = true; show();
+  foc = null; trail = {}; mode = "lineage"; mqEl.value = ""; opened = new Set(); closeSugg(); pushNext = true; show();
   mqEl.focus({preventScroll: true});
 });
 qEl.addEventListener("input", show);
@@ -1002,7 +1199,7 @@ mqEl.addEventListener("keydown", e => {
   } else if (e.key === "Escape") {
     e.preventDefault();
     closeSugg();
-    if (lin !== null) mqEl.value = nodeLabel(lin);
+    if (foc !== null) mqEl.value = foc.label;
   }
 });
 msugEl.addEventListener("mousedown", e => e.preventDefault());
@@ -1010,7 +1207,7 @@ msugEl.addEventListener("click", e => {
   const li = e.target.closest("li[data-i]");
   if (li) { closeSugg(); openLineage(+li.dataset.i); }
 });
-mqEl.addEventListener("blur", () => { closeSugg(); if (lin !== null && !mqEl.value.trim()) mqEl.value = nodeLabel(lin); });
+mqEl.addEventListener("blur", () => { closeSugg(); if (foc !== null && !mqEl.value.trim()) mqEl.value = foc.label; });
 dirEl.addEventListener("change", () => { opened = new Set(); show(); });
 depthEl.addEventListener("change", () => { opened = new Set(); show(); });
 consDepthEl.addEventListener("change", () => { applyConsumerDepth(); show(); });
@@ -1021,9 +1218,22 @@ function applyHash() {
   const params = new URLSearchParams(location.hash.slice(1)), view = params.get("view"), wanted = params.get("focus");
   mode = ["table", "graph"].includes(view) ? view : "lineage";
   if (mode === "lineage") {
-    const i = wanted === null ? -1 : N.findIndex(n => n.id === wanted);
-    lin = i >= 0 ? i : null;
-    if (lin === null) mqEl.value = "";
+    // the level, then the box drilled into (`in=<level>:<key>`) or the focused box
+    lvl = ["project", "dataset"].includes(params.get("level")) ? params.get("level") : "model";
+    foc = null;
+    trail = {};
+    const inside = params.get("in") || "", sep = inside.indexOf(":");
+    const wl = inside.slice(0, sep), wk = inside.slice(sep + 1);
+    if (sep > 0 && LEVEL_ORDER.indexOf(wl) >= 0 && LEVEL_ORDER.indexOf(wl) < LEVEL_ORDER.indexOf(lvl)) {
+      const key = wl === "model" ? +wk : wk, keys = descend(wl, [key], lvl);
+      if (keys.length) foc = {keys, in: key, inLevel: wl, label: `${LEVELS[wl].label(key)} · ${plural(keys.length, LEVELS[lvl].unit)}`};
+    } else if (wanted !== null && lvl === "model") {
+      const i = N.findIndex(n => n.id === wanted);
+      if (i >= 0) foc = {keys: [R(i)], label: nodeLabel(R(i))};
+    } else if (wanted !== null && (lvl === "project" ? projects.includes(wanted) : dsMembers.has(wanted))) {
+      foc = {keys: [wanted], label: LEVELS[lvl].label(wanted)};
+    }
+    if (foc === null) mqEl.value = "";
     dirEl.value = ["up", "down"].includes(params.get("dir")) ? params.get("dir") : "both";
     depthEl.value = ["1", "2", "3", "4", "5", "all"].includes(params.get("depth")) ? params.get("depth") : "";
     opened = new Set();
@@ -1037,7 +1247,7 @@ function applyHash() {
 window.addEventListener("popstate", () => { closeSugg(); applyHash(); show(); });
 applyHash();
 show();
-if (mode === "lineage" && lin === null) mqEl.focus({preventScroll: true});
+if (mode === "lineage" && foc === null) mqEl.focus({preventScroll: true});
 </script></body></html>
 """
 

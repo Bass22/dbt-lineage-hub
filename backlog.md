@@ -246,6 +246,12 @@ The team plans to connect 20+ manifests (~30 projects, some unrelated; a table r
 
 - [ ] **T92 — `graph_view.html` template out of the Python string.** The HTML, CSS and JS of the view (about 800 lines) live in one Python string in `adapters/graph_view_html.py` (`E501` ignored there on purpose), so they get no syntax highlighting, no linting and noisy diffs; every JS change in M21–M22 was checked with `node --check` by hand. Move them to package files (for instance `adapters/graph_view/page.html`, `style.css`, `app.js`) read with `importlib.resources` and assembled at render time into the same single self-contained page. Behavior-preserving: `graph_view.html` byte-identical before and after on the fixtures. Makes open point 4 (tests for the template JS) easier. *Check*: the files are shipped by `uv_build` in the wheel and in the container image. *Tests*: existing `test_graph_view_html` and acceptance tests green, outputs byte-identical.
 
+## M24 — One lineage at three levels
+
+Batch 3, validated on a prototype on the fixtures and a 55-project demo (lanes per project were tried and dropped: hard to read). The Graph and Table views become levels and a display of a single lineage view, and the start screen becomes the lineage of all projects.
+
+- [x] **T103 — Lineage at three levels.** Projects and datasets could only be seen in the Graph view, bipartite, unlike the model lineage. The lineage view gets a level switch (Projects, Datasets, Models): the same engine (focus in the middle, upstream left, downstream right, automatic depth, `+k`, hover, Back / Forward) on the project links (matches, summed per pair of projects) and on the dataset links (T93 boxes, all dependencies). The focused box shows its content one level down as a pill (`17 datasets ›`; double click too). The switch zooms out to the boxes holding the focus and back in to the box zoomed out from; from a project to models without one, the project's most read table. URL: `level`, `focus` or `in`. The line and shape legend only at the model level. 55-project demo: `sales_core` at the project level shows its 11 projects; its 17 datasets open at `auto (2)` with 59 of 65 datasets; display 5 to 15 ms. *Tests*: structural checks of the template (switch, levels, multi-start walk, pill, zoom, URL); checked in Chrome on the fixtures and the demo (levels, pill, zoom out and back in, Back / Forward, hidden projects).
+
 ## V2 — to be scoped later
 
 - [~] **Define the deployment target** — Cloud Run job triggered by Airflow (see M17, M18, `docs/deployment.md`).
