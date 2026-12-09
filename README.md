@@ -103,7 +103,7 @@ The report may contain real project and table names: keep it out of version cont
 
 - **Table**: one row per producer project, producer dataset and consumer project. Click a row to expand the produced tables and their consumers; click a project or dataset to focus on it.
 - **Graph**: producers on the left, consumers on the right, at project or dataset level. Click a node to focus on it, hover it to highlight its links.
-- **Model lineage**: search a model, seed, snapshot or source to see its upstream and downstream dependencies across projects. It opens centered on that model; hover a node to highlight its direct links.
+- **Model lineage**: search a model, seed, snapshot or source to see its upstream and downstream dependencies across projects. It opens centered on that model; hover a node to highlight its direct links. A source with no producer is marked `⚠ external`; a source that reads a table of its own project is marked `↺ same project` (never linked, to avoid cycles) and names that producer on hover.
 
 In the Graph and Model lineage views, zoom with the wheel or the `+` / `−` / `Fit` buttons and pan by dragging. The view and focus are kept in the URL, so a state can be shared. Like the report, it may contain real names: keep it out of version control.
 

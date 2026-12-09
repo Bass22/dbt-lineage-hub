@@ -122,7 +122,12 @@ def test_graph_view_embeds_lineage_data(tmp_path: Path) -> None:
     assert sorted(data["colors"]) == ["cons", "other", "prod"]
     assert len(set(data["colors"].values())) == 3
     external = {node["n"] for node in data["nodes"] if node["x"]}
-    assert external == {"dup", "nowhere", "moved", "self"}
+    assert external == {"dup", "nowhere", "moved"}
+    # a source read from its own project is not external: it points at its producer
+    owned = {
+        node["n"]: data["nodes"][node["o"]]["id"] for node in data["nodes"] if node["o"] is not None
+    }
+    assert owned == {"self": "cons:model.cons.self"}
     reasons = {edge[5] for edge in data["edges"] if edge[3] == "configured"}
     assert reasons == {"validated by <owner>"}
 
