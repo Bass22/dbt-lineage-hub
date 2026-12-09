@@ -296,5 +296,43 @@ def test_graph_view_lineage_depth_is_automatic_with_branches_on_demand(tmp_path:
     assert options in html
     assert "const AUTO_MAX = 60;" in html and "function autoDepth(" in html
     # a box with hidden neighbours shows "+k"; a click opens the next level of that branch only
-    assert 'class: "expand"' in html and "opened.add(i);" in html
+    assert 'class: "expand"' in html and "opened.add(k);" in html
     assert "if (limit !== null && d >= limit && !open.has(c)) continue;" in html
+
+
+def test_graph_view_legend_list_stays_open_while_toggling(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # T108: the list is drawn again on each change; the path of a click is taken when it happens
+    assert "const path = e.composedPath();" in html
+    assert 'e.target.closest("#legendpanel, #legendmore")' not in html
+    # the list opens under its button
+    assert "panelEl.style.left = " in html
+    # the line keeps a prefix: from the first project that does not fit, every one goes behind "+N";
+    # N counts the projects of the view, not the hidden ones listed to be shown again
+    assert 'chips.slice(first).forEach(b => b.classList.add("cut"));' in html
+    behind = 'chips.filter(b => b.classList.contains("cut") && !hidden.has(b.dataset.p)).length;'
+    assert f"const behind = {behind}" in html
+
+
+def test_graph_view_lineage_has_three_levels(tmp_path: Path) -> None:
+    graph, _ = sample()
+    path = tmp_path / "graph_view.html"
+
+    write_text(path, render_view(graph))
+
+    html = path.read_text(encoding="utf-8")
+    # T103: the same lineage for projects, datasets and models, chosen with one switch
+    assert '<span id="lvlsw" class="seg" role="radiogroup" aria-label="Level">' in html
+    for level in ("project", "dataset", "model"):
+        assert f'name="lvl" value="{level}"' in html
+    assert "const LEVELS = {" in html and "function walkFrom(starts, next, limit, open) {" in html
+    # the focused box opens its content one level down; zooming out and back in keeps the place
+    assert 'class: "drill"' in html and "function zoomTo(target) {" in html
+    assert "let trail = {};" in html
+    # the level and the box opened are kept in the URL
+    assert 'hash += "&in=" + encodeURIComponent(`${foc.inLevel}:${foc.in}`);' in html
