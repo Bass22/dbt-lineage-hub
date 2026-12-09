@@ -164,3 +164,22 @@ def test_model_lineage_view_merges_exact_matches_on_fixtures(tmp_path: Path) -> 
         assert nodes[down]["m"] == up
         assert nodes[down]["t"] == "source" and nodes[down]["p"] != nodes[up]["p"]
     assert sum(node["m"] is not None for node in nodes) == len(exact)
+
+
+def test_graph_dataset_level_draws_each_built_dataset_once_on_fixtures(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    assert _build(FIXTURES / "config.yml", out) == 0
+    data = _embedded((out / "graph_view.html").read_text("utf-8"))
+    nodes, edges, owners = data["nodes"], data["edges"], data["dataset_projects"]
+
+    # an exact match lies inside one dataset box: the producer's project owns the source's dataset
+    exact = [(up, down) for up, down, kind, method, *_ in edges if method == "exact"]
+    assert exact
+    assert all(owners[nodes[down]["d"]] == nodes[up]["p"] for up, down in exact)
+    # only datasets that no single project builds may still be drawn under several projects
+    shown: dict[str, set[str]] = {}
+    for node in nodes:
+        if node["d"]:
+            shown.setdefault(node["d"], set()).add(owners.get(node["d"], node["p"]))
+    split = {dataset for dataset, projects in shown.items() if len(projects) > 1}
+    assert not split & set(owners)

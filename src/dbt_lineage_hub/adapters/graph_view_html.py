@@ -364,10 +364,12 @@ tableEl.addEventListener("click", e => {
 const NODE_H = 28, ROW = 44, LW = 360, RW = 260, GAP = 320, PAD = 24;
 let level = "project";
 // all dependencies between datasets (dbt and matching, intra-project included); l / r are node keys
+// a dataset built by a single project is drawn under that project, with the sources that read it
+const datasetProject = new Map(Object.entries(D.dataset_projects));
 let datasetLinkCache = null;
 function datasetLinks() {
   if (datasetLinkCache) return datasetLinkCache;
-  const out = new Map(), nodes = D.nodes, dsKey = n => `${n.p}|${n.d || "(unknown)"}`;
+  const out = new Map(), nodes = D.nodes, dsKey = n => `${(n.d && datasetProject.get(n.d)) || n.p}|${n.d || "(unknown)"}`;
   for (const [u, d, , , status] of D.edges) {
     const a = dsKey(nodes[u]), b = dsKey(nodes[d]);
     if (a === b) continue;
@@ -437,7 +439,8 @@ function renderGraph() {
     const project = keyProject(key), drill = level === "project";
     el("rect", {class: "bg", width: w, height: NODE_H, rx: 6}, g);
     el("rect", {class: "box", width: w, height: NODE_H, rx: 6, fill: color(project), stroke: color(project)}, g);
-    const shownText = text.replace(/ · .*\\./, " · "), max = Math.floor(w / 6.6);
+    // the database is implied by the project, unless the dataset lies in another one (external dataset)
+    const shownText = text.replace(` · ${dbOf.get(project)}.`, " · "), max = Math.floor(w / 6.6);
     el("text", {x: 9, y: 18}, g).textContent = shownText.length > max ? shownText.slice(0, max - 1) + "…" : shownText;
     el("title", {}, g).textContent = text + (drill ? "\\n(click to focus and show the dataset level)" : "\\n(click to focus on its dependencies)");
     g.addEventListener("mouseenter", () => {
@@ -779,6 +782,9 @@ def render_view(graph: LineageGraph) -> str:
         "format_version": FORMAT_VERSION,
         "colors": {project.value: color for project, color in lineage.colors.items()},
         "top": [index[node_id] for node_id in lineage.most_read],
+        "dataset_projects": {
+            dataset: project.value for dataset, project in lineage.dataset_projects.items()
+        },
         "nodes": [
             {
                 "id": str(view_node.id),
